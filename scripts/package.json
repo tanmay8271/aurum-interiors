@@ -1,0 +1,7 @@
+{
+  "name": "aurum-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Helper scripts. Only enhance-photos.mjs needs 'npm install'.",
+  "dependencies": { "sharp": "^0.33.5" }
+}

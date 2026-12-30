@@ -1,0 +1,94 @@
+[
+  {
+    "slug": "project-janapriya",
+    "title": "Project Janapriya",
+    "category": "Residential",
+    "location": "Hyderabad",
+    "status": "Completed",
+    "variant": "living",
+    "palette": {
+      "wall": "#BCE0FF",
+      "floor": "#9A8466",
+      "accent": "#0F6E6A",
+      "accent2": "#FFB627"
+    },
+    "tagline": "A complete home interior in Hyderabad, from the foyer to the kitchen.",
+    "description": [
+      "Project Janapriya is a completed residential project in Hyderabad with complete interior work: false ceilings, a modular kitchen, custom storage units and dressing areas.",
+      "The image on this page is an AI-generated concept picture, not a photo of the finished home."
+    ],
+    "highlights": [
+      "Window seating nook with a deep green velvet cushion and marble-finish storage below",
+      "High-gloss grey TV unit with gold handles, ventilated cabinet doors and open shelving",
+      "Wall-mounted study table with marble-finish overhead cabinets and a fluted panel backdrop",
+      "Multi-layer living room false ceiling with cove lighting and a blue geometric accent wall",
+      "Foyer with a round LED backlit mirror and a wood-finish display unit with internal lighting",
+      "Kitchen with glass-front upper cabinets, under-lighting and a dark countertop"
+    ],
+    "materials": [
+      "Velvet",
+      "Marble finish",
+      "High-gloss finish",
+      "Fluted panelling",
+      "Glass-front cabinets",
+      "Wood finish"
+    ],
+    "images": [
+      {
+        "src": "photos/ai-living-room.jpg",
+        "alt": "AI-generated concept image of a living room with a TV unit and cove-lit false ceiling"
+      }
+    ],
+    "ideas": ["living", "kitchens", "ceilings"]
+  },
+  {
+    "slug": "ksr-green-part-1",
+    "title": "KSR Green, Part 1",
+    "category": "Residential",
+    "location": "Hyderabad",
+    "status": "In progress (carcass stage)",
+    "variant": "bedroom",
+    "palette": {
+      "wall": "#FFE3A3",
+      "floor": "#B5693A",
+      "accent": "#E4572E",
+      "accent2": "#1B998B"
+    },
+    "tagline": "From carcass to finish: the carpentry stage you do not usually see.",
+    "description": [
+      "KSR Green is a full-home interior in progress. This first part follows the carcass stage, where plywood shells are built before any laminate, paint or hardware goes on and the dimensions are locked in.",
+      "Seeing this stage helps clients make better decisions, because it affects how long the furniture lasts. Part 2 will show the finished units."
+    ],
+    "highlights": [
+      "Plywood carcasses built first, with dimensions locked in early",
+      "Wardrobes built around windows, wiring points and light, with drawer channels test-fitted",
+      "False ceilings with electrical routing and switch points planned before the board goes up",
+      "Modular kitchen coordinated with plumbing, gas lines and tile work",
+      "Smaller units, such as a study or dressing unit, follow the same process"
+    ],
+    "materials": ["Plywood"],
+    "images": [],
+    "ideas": ["kitchens", "wardrobes", "ceilings"]
+  },
+  {
+    "slug": "avantika-the-espino",
+    "title": "Avantika The Espino",
+    "category": "Residential",
+    "location": "Ameenpur, Hyderabad",
+    "variant": "living",
+    "palette": {
+      "wall": "#FFC9C0",
+      "floor": "#A98467",
+      "accent": "#8E2F7A",
+      "accent2": "#0F6E6A"
+    },
+    "tagline": "A home interior in Ameenpur with a TV unit, study table, kitchen and wardrobe.",
+    "description": [
+      "Avantika The Espino is a residential project in Ameenpur, Hyderabad. The work shown here covers a TV unit, a study table, a modular kitchen and a wardrobe."
+    ],
+    "highlights": ["TV unit", "Study table", "Modular kitchen", "Wardrobe"],
+    "materials": [],
+    "images": [],
+    "ideas": ["living", "kitchens", "wardrobes"]
+  }
+]

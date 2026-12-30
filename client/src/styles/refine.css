@@ -1,0 +1,399 @@
+/* =====================================================
+   REFINE - calmer, more specific look.
+   Loaded after global.css. One warm neutral base, one gold accent,
+   one dark band. Serif headings, sans body. No arches, no rainbow.
+   ===================================================== */
+:root {
+  --plaster: #f3eee5;
+  --paper: #faf7f1;
+  --stone: #e6dfd0;
+  --ink: #1d1b18;
+  --muted: #5f5a52;
+  --line: rgba(29, 27, 24, 0.2);
+  --saffron: #c8963e;
+  --teal: #1d1b18;
+  --violet: #1d1b18;
+  --plum: #1d1b18;
+  --lilac: var(--stone);
+  --mint: var(--stone);
+  --sky: var(--stone);
+  --blush: var(--stone);
+  --coral: var(--stone);
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --display: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body {
+  line-height: 1.7;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
+}
+h1 {
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+}
+h3 {
+  font-weight: 500;
+}
+.lede {
+  font-family: var(--text);
+  color: #3b3731;
+  font-size: clamp(1.05rem, 1.3vw, 1.25rem);
+  line-height: 1.6;
+}
+.rows h3,
+.steps h3 {
+  font-weight: 500;
+}
+
+/* bands: neutral, alternating, only ink is dark */
+.band {
+  padding-block: clamp(56px, 8vw, 104px);
+}
+.band--lilac,
+.band--sky,
+.band--mint,
+.band--blush,
+.band--coral,
+.band--saffron {
+  background: var(--stone);
+  color: var(--ink);
+}
+.band--paper {
+  background: var(--paper);
+}
+.band--teal,
+.band--violet,
+.band--plum {
+  background: var(--ink);
+  color: var(--plaster);
+}
+.band--coral .small,
+.band--lilac .small,
+.band--mint .small,
+.band--sky .small,
+.band--blush .small {
+  color: var(--muted);
+}
+
+/* buttons and chips: squarer, quieter */
+.btn {
+  border-radius: 3px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0.95em 1.5em;
+}
+.btn--saffron {
+  color: var(--ink);
+}
+.chip,
+.materials li,
+.rv-chips li,
+.segmented,
+.segmented button,
+.file-remove,
+.post-cat {
+  border-radius: 3px;
+}
+.chip {
+  border-width: 1.5px;
+}
+.rv-controls > button,
+.rv-dots button::after {
+  border-radius: 3px;
+}
+.rv-dots button::after {
+  border-radius: 50%;
+}
+.ticks li::before {
+  border-radius: 0;
+  width: 0.5em;
+  height: 0.5em;
+  top: 0.75em;
+}
+
+/* hero: real photo, no illustration or palette gimmick */
+.hero {
+  background: var(--plaster);
+  transition: none;
+  padding-block: clamp(32px, 5vw, 64px) clamp(48px, 7vw, 96px);
+}
+.hero-grid {
+  align-items: end;
+}
+.hero-copy {
+  grid-column: 1 / span 6;
+}
+.hero-copy h1 {
+  font-size: clamp(2.2rem, 5.6vw, 5rem);
+  max-width: 13ch;
+}
+.hero-photo {
+  grid-column: 8 / span 5;
+  margin: 0;
+}
+.hero-photo .ph {
+  aspect-ratio: 4 / 5;
+  background: var(--stone);
+  overflow: hidden;
+}
+.hero-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hero-photo figcaption {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.hero-room,
+.palette {
+  display: none;
+}
+@media (max-width: 800px) {
+  .hero-copy,
+  .hero-photo {
+    grid-column: 1 / -1;
+  }
+}
+
+/* projects: plain rectangles, no stagger */
+.tile-photo {
+  border-radius: 0;
+  aspect-ratio: 4 / 5;
+  background: var(--stone);
+}
+.tiles--stagger > :nth-child(3n + 2) {
+  margin-top: 0;
+}
+.tile:hover .tile-photo {
+  transform: none;
+}
+.tile:hover .tile-photo img {
+  transform: scale(1.03);
+}
+.tile-photo img {
+  transition: transform 0.5s ease;
+}
+.tile h3 {
+  font-size: 1.4rem;
+}
+.person-art {
+  border-radius: 0;
+}
+
+/* process: ledger, not five coloured columns */
+.steps {
+  display: block;
+  counter-reset: step;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) minmax(0, 2fr);
+  gap: 16px 32px;
+  align-items: baseline;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 22px 0;
+}
+.steps li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.steps li::before {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 1.6rem;
+  color: var(--saffron);
+  margin: 0;
+}
+.steps li:nth-child(n) {
+  border-top-color: var(--line);
+}
+.steps h3 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.steps p {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .steps li {
+    grid-template-columns: 40px 1fr;
+  }
+  .steps p {
+    grid-column: 2;
+  }
+}
+
+/* blog cards: flat */
+.post {
+  background: transparent;
+  border-radius: 0;
+  border-top: 1px solid var(--ink);
+  padding: 18px 0 0;
+}
+.post:hover {
+  transform: none;
+  box-shadow: none;
+}
+.post:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.post-cat {
+  background: none;
+  padding: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.post-cover {
+  border-radius: 0;
+  background: var(--stone);
+}
+.post--lead {
+  padding: 18px 0 0;
+}
+
+/* reviews: calm dark band with serif quote */
+.rv {
+  background: var(--ink);
+}
+.quote-lg,
+.rv-slide .quote-lg {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.rv-slide .quote-lg {
+  font-size: clamp(1.45rem, 3.6vw, 3rem);
+  max-width: 26ch;
+}
+.rv-chips li {
+  border-color: rgba(243, 238, 229, 0.45);
+}
+
+/* footer: quiet wordmark */
+.footer-brand .wordmark {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1;
+}
+.cta-big {
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-size: clamp(1.8rem, 4.4vw, 3.4rem);
+}
+.contact-side {
+  border-radius: 0 !important;
+  padding-top: clamp(24px, 3.4vw, 44px) !important;
+}
+.brand {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+.site-header {
+  background: rgba(243, 238, 229, 0.94);
+}
+.nav a {
+  font-weight: 500;
+}
+.drawer a {
+  font-family: var(--serif);
+  font-weight: 400;
+}
+.configurator-promo {
+  background: var(--ink);
+  color: var(--plaster);
+}
+
+/* pricing: one neutral card style, selection shown by an ink outline */
+.pkg {
+  --pkg: var(--paper) !important;
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 3px;
+}
+.pkg:hover {
+  transform: none;
+  border-color: var(--ink);
+}
+.pkg[data-on="true"] {
+  border: 2px solid var(--ink);
+  box-shadow: none;
+  background: #fff;
+}
+.pkg-name {
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.pkg-name em {
+  border-radius: 3px;
+  background: var(--saffron);
+  color: var(--ink);
+}
+.pkg-rate {
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.compare thead th {
+  background: var(--stone) !important;
+  font-family: var(--serif);
+  font-weight: 500;
+}
+.compare td[data-on="true"] {
+  background: #f3e6c8;
+}
+.calc,
+.calc-box {
+  border-radius: 3px;
+}
+.calc-total {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+.wide-photo,
+.post-cover--wide {
+  border-radius: 0;
+}
+.footer-brand .brand-arch {
+  display: none;
+}
+.gallery a,
+.gallery-btn {
+  border-radius: 0;
+}
+.table-scroll {
+  border-radius: 3px;
+  border-width: 1.5px;
+}
+.success,
+.assist,
+.alert,
+.draft,
+.file-list li {
+  border-radius: 3px;
+}
+input,
+select,
+textarea {
+  border-radius: 3px;
+}
+.viewer-stage img {
+  border-radius: 0;
+}

@@ -1,0 +1,304 @@
+{
+  "studio": {
+    "name": "Aurum Interiors",
+    "city": "Hyderabad, Telangana",
+    "email": "hello@auruminteriors.in",
+    "phone": "+91 93815 62581, +91 70131 28435",
+    "website": "auruminteriors.in"
+  },
+  "packages": [
+    {
+      "name": "Budget",
+      "rate": 1150,
+      "blurb": "Solid, sensible basics for a first home or a rental.",
+      "specs": {
+        "Core material": "Commercial grade MR (IS:303) plywood",
+        "Hardware": "Standard steel (non soft-close)",
+        "Exterior finish": "Standard laminate (0.8 mm)",
+        "Interior finish": "Paint / balancing laminate (0.7 mm)",
+        "False ceiling": "Not included",
+        "Lighting": "Basic light provision",
+        "Warranty": "2-year service warranty"
+      }
+    },
+    {
+      "name": "Essential",
+      "rate": 1350,
+      "blurb": "A step up in plywood and soft-close hardware for everyday use.",
+      "specs": {
+        "Core material": "Grade Gurjan, IS:710 BWP plywood",
+        "Hardware": "Standard soft-close (Nimmi or equivalent)",
+        "Exterior finish": "Laminate (1 mm)",
+        "Interior finish": "White laminate / fabric (0.7 mm)",
+        "False ceiling": "Not included",
+        "Lighting": "Basic LED profile (kitchen only)",
+        "Warranty": "5-year warranty"
+      }
+    },
+    {
+      "name": "Premium",
+      "rate": 1550,
+      "blurb": "Branded materials and hardware, with a finished living-room ceiling.",
+      "specs": {
+        "Core material": "100% BWP grade (IS:710), branded (Century Ply, Sainik)",
+        "Hardware": "Branded soft-close (Ebco)",
+        "Exterior finish": "Hi-gloss / textured laminate (1 to 1.5 mm)",
+        "Interior finish": "White laminate / fabric (0.8 mm)",
+        "False ceiling": "Living room flat false ceiling included (single layer with basic lights)",
+        "Lighting": "Integrated LED profile (all units)",
+        "Warranty": "10-year warranty"
+      }
+    },
+    {
+      "name": "Signature",
+      "rate": 1850,
+      "blurb": "Our top specification: premium finishes, hardware and full-house ceilings.",
+      "specs": {
+        "Core material": "100% calibrated branded (IS:710) (HDHMR, Century Ply Bond)",
+        "Hardware": "Premium soft-close (Hettich)",
+        "Exterior finish": "Premium acrylic or veneer",
+        "Interior finish": "High-quality white laminate",
+        "False ceiling": "Full-house designer false ceiling included (with lights and profile lights design)",
+        "Lighting": "Advanced sensor and strip lighting",
+        "Warranty": "15-year warranty"
+      }
+    }
+  ],
+  "inclusions": [
+    [
+      "Modular kitchen",
+      "Base cabinets, wall cabinets and loft."
+    ],
+    [
+      "Bedrooms",
+      "Wardrobes, lofts and dressing units."
+    ],
+    [
+      "Living area",
+      "TV unit and storage."
+    ],
+    [
+      "Service",
+      "Design, manufacturing, transportation and installation."
+    ]
+  ],
+  "exclusions": [
+    "Painting and wall finishes (unless specified in the package)",
+    "Civil work (plumbing, electrical, tiling)",
+    "Countertops (granite, quartz)",
+    "Kitchen appliances (chimney, hob) and sinks",
+    "Loose furniture (sofas, beds, dining tables)",
+    "False ceiling (unless included in the package)",
+    "Glass profile doors"
+  ],
+  "services": [
+    {
+      "title": "Modular kitchens, wardrobes and TV units",
+      "text": "Custom storage and joinery for the rooms you use every day.",
+      "points": [
+        "Modular kitchens coordinated with plumbing, gas lines and tile work",
+        "Wardrobes planned around windows, wiring points and light",
+        "TV units and study tables built to fit the space"
+      ]
+    },
+    {
+      "title": "False ceilings",
+      "text": "Ceiling designs planned together with lighting and electrical routing.",
+      "points": [
+        "Multi-layer ceilings with cove lighting",
+        "Electrical routing and switch points planned before the board goes up"
+      ]
+    },
+    {
+      "title": "Space planning and full interiors",
+      "text": "Complete interiors for homes, apartments and offices, from concept to final execution.",
+      "points": [
+        "Space planning",
+        "Full home interiors",
+        "Full office interiors"
+      ]
+    },
+    {
+      "title": "Residential and commercial projects",
+      "text": "Modern, functional and elegant interiors for homes, apartments and commercial spaces.",
+      "points": [
+        "Flexible packages from standard to luxury"
+      ]
+    },
+    {
+      "title": "Styling and decor",
+      "text": "Smart, functional designs tailored to your space, lifestyle and budget.",
+      "points": [
+        "Home interior styling",
+        "Bedroom interior styling",
+        "Furniture and decor selection"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "title": "Requirements",
+      "text": "We start by understanding your needs, your space and your budget."
+    },
+    {
+      "title": "Design and drawings",
+      "text": "We prepare the design plan and drawings for your space."
+    },
+    {
+      "title": "Approval",
+      "text": "You review and approve the design before work begins."
+    },
+    {
+      "title": "Materials",
+      "text": "You take part in choosing materials, finishes and colours."
+    },
+    {
+      "title": "Production",
+      "text": "Your units are manufactured to the approved design."
+    },
+    {
+      "title": "On-site work",
+      "text": "Our team carries out the work on site, from carcass to finishing."
+    },
+    {
+      "title": "Handover",
+      "text": "We complete the project and hand over your finished space."
+    }
+  ],
+  "faqs": [
+    {
+      "q": "What interior design services do you offer?",
+      "a": "We offer complete interior solutions: modular kitchens, wardrobes, TV units, false ceilings, space planning, and full home or office interiors."
+    },
+    {
+      "q": "How does the design process work?",
+      "a": "We start by understanding your requirements, then prepare the design plan and drawings. Once you approve, we move on to material selection, production, on-site execution and final handover."
+    },
+    {
+      "q": "Do I need a large budget?",
+      "a": "No. We offer flexible packages from standard to luxury, so you can choose what fits. The Pricing page shows the per-square-foot rate of each package and an instant indicative estimate."
+    },
+    {
+      "q": "Can you work with my existing furniture and decor?",
+      "a": "Yes. We can build them into the design to keep continuity and manage costs."
+    },
+    {
+      "q": "How long does a project take?",
+      "a": "Residential projects typically take 4 to 8 weeks after final design approval, depending on the scope of work."
+    },
+    {
+      "q": "Will I be involved in the choices?",
+      "a": "Yes. You take part in decisions on materials, finishes and colours."
+    },
+    {
+      "q": "What makes Aurum different?",
+      "a": "Transparent pricing, quality materials, practical design, structured packages and a commitment to timelines."
+    },
+    {
+      "q": "Do you do residential and commercial projects?",
+      "a": "Yes, both."
+    },
+    {
+      "q": "How do I get started?",
+      "a": "Contact us by call, WhatsApp or email, share your floor plan and requirements, and we will arrange a consultation and quote. You can also use the Get your estimate form and attach your floor plan."
+    }
+  ],
+  "projects": [
+    {
+      "slug": "project-janapriya",
+      "title": "Project Janapriya",
+      "category": "Residential",
+      "location": "Hyderabad",
+      "status": "Completed",
+      "tagline": "A complete home interior in Hyderabad, from the foyer to the kitchen.",
+      "highlights": [
+        "Window seating nook with a deep green velvet cushion and marble-finish storage below",
+        "High-gloss grey TV unit with gold handles, ventilated cabinet doors and open shelving",
+        "Wall-mounted study table with marble-finish overhead cabinets and a fluted panel backdrop",
+        "Multi-layer living room false ceiling with cove lighting and a blue geometric accent wall",
+        "Foyer with a round LED backlit mirror and a wood-finish display unit with internal lighting",
+        "Kitchen with glass-front upper cabinets, under-lighting and a dark countertop"
+      ]
+    },
+    {
+      "slug": "ksr-green-part-1",
+      "title": "KSR Green, Part 1",
+      "category": "Residential",
+      "location": "Hyderabad",
+      "status": "In progress (carcass stage)",
+      "tagline": "From carcass to finish: the carpentry stage you do not usually see.",
+      "highlights": [
+        "Plywood carcasses built first, with dimensions locked in early",
+        "Wardrobes built around windows, wiring points and light, with drawer channels test-fitted",
+        "False ceilings with electrical routing and switch points planned before the board goes up",
+        "Modular kitchen coordinated with plumbing, gas lines and tile work",
+        "Smaller units, such as a study or dressing unit, follow the same process"
+      ]
+    },
+    {
+      "slug": "avantika-the-espino",
+      "title": "Avantika The Espino",
+      "category": "Residential",
+      "location": "Ameenpur, Hyderabad",
+      "tagline": "A home interior in Ameenpur with a TV unit, study table, kitchen and wardrobe.",
+      "highlights": [
+        "TV unit",
+        "Study table",
+        "Modular kitchen",
+        "Wardrobe"
+      ]
+    }
+  ],
+  "blog": [
+    {
+      "slug": "choosing-the-right-package",
+      "title": "Four packages, one question: what do you actually need?",
+      "excerpt": "A plain-language guide to Budget, Essential, Premium and Signature, and who each one suits."
+    },
+    {
+      "slug": "plywood-grades-explained",
+      "title": "MR, BWP, HDHMR: plywood grades in plain words",
+      "excerpt": "The letters on a quote decide how well your cabinets handle moisture. A short decoder."
+    },
+    {
+      "slug": "why-this-site-has-ai",
+      "title": "Behind this website: where AI helps, and where it does not",
+      "excerpt": "The AI features on this site, how they work, and the safeguards around them."
+    },
+    {
+      "slug": "ksr-green-part-1-carcass-to-finish",
+      "title": "From carcass to finish: what goes into your interior project",
+      "excerpt": "KSR Green, Part 1: a look at the carpentry stage of a full home that most clients never see."
+    },
+    {
+      "slug": "project-janapriya",
+      "title": "Project Janapriya: a complete home interior in Hyderabad",
+      "excerpt": "False ceilings, a modular kitchen, custom storage and dressing areas, room by room."
+    },
+    {
+      "slug": "how-to-choose-an-interior-studio-in-hyderabad",
+      "title": "How to choose an interior design studio in Hyderabad",
+      "excerpt": "What to look for when comparing studios, based on what matters most to homeowners."
+    },
+    {
+      "slug": "planning-a-modular-kitchen",
+      "title": "Planning a modular kitchen: what to settle first",
+      "excerpt": "Plumbing, gas, light and what is not in a package: a short checklist before the carpenters arrive."
+    },
+    {
+      "slug": "tv-units-and-study-tables",
+      "title": "TV units and study tables: storage, light and airflow",
+      "excerpt": "Two of the most-used units in a home, and the details that make them work every day."
+    },
+    {
+      "slug": "wardrobes-that-fit-the-room",
+      "title": "Wardrobes that fit the room",
+      "excerpt": "Windows, wiring points, light and drawer channels: what a good wardrobe plan takes into account."
+    },
+    {
+      "slug": "false-ceilings-plan-the-wiring-first",
+      "title": "False ceilings: decide the wiring before the board goes up",
+      "excerpt": "Electrical routing, switch points and light: what to settle before a ceiling is closed."
+    }
+  ]
+}
