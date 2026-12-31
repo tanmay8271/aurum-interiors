@@ -172,7 +172,7 @@ export async function readPlanLabels(img, wallPx = 0) {
     workerPath: base + "ocr/worker.min.js",
     corePath: base + "ocr",
     langPath: base + "ocr",
-    gzip: true,
+    gzip: false,
     workerBlobURL: false,
   });
   let lines = [];

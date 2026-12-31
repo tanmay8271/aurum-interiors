@@ -616,7 +616,9 @@ export default function Configurator() {
       setNote(msg + " Check the result and adjust anything that is off.");
     } catch (err) {
       console.error("ocr failed", err);
-      setNote("Could not read the printed sizes. Type the real width of the house to set the size.");
+      setNote(
+        `Could not read the printed sizes (${String(err?.message || err).slice(0, 90)}). Type the real width of the house to set the size.`,
+      );
     }
   }
   // Finds walls, doors and windows in the picture and builds the plan. With auto = true the scale is guessed too.
