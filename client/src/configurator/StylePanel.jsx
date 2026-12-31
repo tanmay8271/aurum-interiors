@@ -3,6 +3,7 @@ import {
   ACCENTS,
   CEILINGS,
   DEFAULT_EXTERIOR,
+  floorCount,
   FLOORS,
   OUTDOOR_KINDS,
   ROOFS,
@@ -224,7 +225,7 @@ export default function StylePanel({ plan, edit, applyLook, note }) {
       </details>
 
       <details className="card" open>
-        <summary>Floor and ceiling: pick a room</summary>
+        <summary>False ceiling and floor finish: pick a room</summary>
         <div className="fields">
           {plan.rooms.length === 0 && <p className="muted">No rooms yet. Draw walls or a room first.</p>}
           {plan.rooms.length > 0 && (
@@ -322,7 +323,18 @@ export default function StylePanel({ plan, edit, applyLook, note }) {
             return (
               <>
                 <p className="grp">Floors</p>
-                <span className="seg" role="group" aria-label="Number of floors">
+                {floorCount(plan) > 1 ? (
+                  <p className="muted">
+                    This design has {floorCount(plan)} floors that you drew yourself. Add or remove them with the floor
+                    tabs above the plan.
+                  </p>
+                ) : (
+                  <p className="muted">
+                    This copies the ground floor upward. To draw a different layout on each floor, use "+ Add a floor"
+                    above the plan.
+                  </p>
+                )}
+                <span className="seg" role="group" aria-label="Number of floors" hidden={floorCount(plan) > 1}>
                   {[1, 2, 3].map((n) => (
                     <button key={n} type="button" aria-pressed={ex.storeys === n} onClick={() => set({ storeys: n })}>
                       {n === 1 ? "Ground only" : n === 2 ? "Ground + 1" : "Ground + 2"}

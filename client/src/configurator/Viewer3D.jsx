@@ -8,7 +8,18 @@ import { buildShell } from "./exterior.js";
 import { floorTexture, floorRough, wallpaperTexture, wallpaperScaleM } from "./textures.js";
 import { buildItem } from "./furniture.js";
 import { CATALOG } from "./catalog.js";
-import { bounds, roomPoly, polyCentroid, pointInPoly, wallLen, openingsOf, ceilingIsFalse, CEILINGS } from "./plan.js";
+import {
+  bounds,
+  floorCount,
+  levelPlan,
+  roomPoly,
+  polyCentroid,
+  pointInPoly,
+  wallLen,
+  openingsOf,
+  ceilingIsFalse,
+  CEILINGS,
+} from "./plan.js";
 
 const EYE = 1.6;
 const RADIUS = 0.22;
@@ -106,7 +117,31 @@ function rectCeiling(style, b, H, ceil, mats) {
   }
 }
 
-function buildWorld(plan) {
+const SLAB = 0.2;
+
+// the whole building: the ground floor with its garden and outside, and each upper floor stacked on top
+function buildWorld(full) {
+  const n = floorCount(full);
+  const ground = buildLevel(levelPlan(full, 0), n > 1 ? { floors: n, top: levelPlan(full, n - 1) } : {});
+  if (n < 2) return ground;
+  const H = full.wallH;
+  const upper = new THREE.Group();
+  for (let i = 1; i < n; i++) {
+    const lv = buildLevel(levelPlan(full, i), { upper: true });
+    const y = i * (H + SLAB);
+    lv.root.position.y = y;
+    lv.ceil.position.y = y;
+    upper.add(lv.root);
+    ground.ceil.add(lv.ceil);
+    ground.lights.push(...lv.lights);
+  }
+  // the upper floors travel with the outside shell, so "show outside" hides them to look into the ground floor
+  if (ground.shell) ground.shell.add(upper);
+  return ground;
+}
+
+function buildLevel(plan, opts = {}) {
+  const maxLights = opts.upper ? 4 : 10;
   const root = new THREE.Group();
   const ceil = new THREE.Group();
   const H = plan.wallH;
@@ -363,7 +398,7 @@ function buildWorld(plan) {
         ceil.add(glow);
       });
     }
-    if (lights.length < 10 && pointInPoly(c, pts)) {
+    if (lights.length < maxLights && pointInPoly(c, pts)) {
       const light = new THREE.PointLight("#ffe2b8", 0, 9, 1.4);
       light.position.set(c.x, H - (ceilingIsFalse(r.ceiling) ? 0.5 : 0.4), c.y);
       root.add(light);
@@ -376,20 +411,39 @@ function buildWorld(plan) {
     if (cat?.trunk) boxes.push({ cx: it.x, cy: it.y, hw: cat.trunk / 2, hd: cat.trunk / 2, rot: 0 });
     else if (!cat?.free && it.type !== "plant")
       boxes.push({ cx: it.x, cy: it.y, hw: it.w / 2, hd: it.d / 2, rot: (it.rot * Math.PI) / 180 });
-    if (cat?.lamp && lights.length < 10) {
+    if (cat?.lamp && lights.length < maxLights) {
       const lp = new THREE.PointLight("#ffe2b8", 0, 7, 1.6);
       lp.position.set(it.x, cat.h - 0.2, it.y);
       root.add(lp);
       lights.push(lp);
     }
   });
+  if (opts.upper) {
+    // the slab this floor stands on
+    plan.rooms.forEach((r) => {
+      const pts = roomPoly(plan, r);
+      if (pts.length < 3 || isOutdoor(r.type)) return;
+      const slab = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((q) => new THREE.Vector2(q.x, -q.y))), {
+          depth: SLAB,
+          bevelEnabled: false,
+        }),
+        trim,
+      );
+      slab.rotation.x = -Math.PI / 2;
+      slab.position.y = -SLAB;
+      slab.castShadow = slab.receiveShadow = true;
+      root.add(slab);
+    });
+    return { root, ceil, segs: wallSegs, boxes, lights };
+  }
   try {
     const site = buildSite(plan);
     if (site) root.add(site);
   } catch (e) {
     console.warn("site", e);
   }
-  return { root, ceil, shell: buildShell(plan), segs: wallSegs, boxes, lights };
+  return { root, ceil, shell: buildShell(plan, opts), segs: wallSegs, boxes, lights };
 }
 
 function dispose(obj) {
@@ -632,7 +686,7 @@ const Viewer3D = forwardRef(function Viewer3D(
         vertexShader:
           "varying float vH; void main(){ vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
         fragmentShader:
-          "uniform vec3 top; uniform vec3 bottom; varying float vH; void main(){ gl_FragColor = vec4(mix(bottom, top, smoothstep(0.0, 0.55, vH)), 1.0); #include <colorspace_fragment>\n }",
+          "uniform vec3 top; uniform vec3 bottom; varying float vH; void main(){ gl_FragColor = vec4(mix(bottom, top, smoothstep(0.0, 0.55, vH)), 1.0);\n#include <colorspace_fragment>\n }",
       }),
     );
     dome.renderOrder = -1;

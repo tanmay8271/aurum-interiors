@@ -50,6 +50,7 @@ import { packPlan, unpackPlan } from "../configurator/share.js";
 import Welcome from "../configurator/Welcome.jsx";
 import FurniturePanel from "../configurator/FurniturePanel.jsx";
 import StylePanel from "../configurator/StylePanel.jsx";
+import FloorBar from "../configurator/FloorBar.jsx";
 import ReviewPanel from "../configurator/ReviewPanel.jsx";
 import PrintSheet from "../configurator/PrintSheet.jsx";
 import Elevation from "../configurator/Elevation.jsx";
@@ -1744,6 +1745,7 @@ export default function Configurator() {
             <strong>Plan</strong>
             <span>Scroll to zoom, drag empty space to pan. Alt turns snapping off.</span>
           </div>
+          <FloorBar plan={plan} edit={edit} onChange={() => setSel(null)} />
           <Editor2D
             ref={ed}
             plan={plan}

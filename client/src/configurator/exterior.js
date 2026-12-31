@@ -41,7 +41,7 @@ function addFace(pos, uvs, pts, tile) {
   for (let i = 1; i < pts.length - 1; i++) tri(pts[0], pts[i], pts[i + 1]);
 }
 
-export function buildShell(plan) {
+export function buildShell(plan, opts = {}) {
   const ex = resolveExterior(plan);
   const rooms = plan.rooms.filter((r) => !isOutdoor(r.type) && roomPoly(plan, r).length >= 3);
   if (!rooms.length) return null;
@@ -92,11 +92,13 @@ export function buildShell(plan) {
     y0: Math.min(...nodesAll.map((q) => q.y)),
     y1: Math.max(...nodesAll.map((q) => q.y)),
   };
-  const storeys = Math.max(1, Math.min(3, Math.round(ex.storeys)));
+  // `opts.floors` > 1 means the person drew each upper floor themselves (drawn by the viewer), so none is copied here
+  const custom = (opts.floors || 1) > 1;
+  const storeys = custom ? opts.floors : Math.max(1, Math.min(3, Math.round(ex.storeys)));
   const baseOf = (lv) => lv * (H + SLAB); // floor level of storey lv (top of its slab)
 
   // ---- upper storeys ----
-  for (let lv = 1; lv < storeys; lv++) {
+  for (let lv = 1; lv < storeys && !custom; lv++) {
     const y0 = baseOf(lv);
     rooms.forEach((r) => {
       const pts = roomPoly(plan, r);
@@ -273,10 +275,25 @@ export function buildShell(plan) {
   // ---- roof: built from the real footprint, one section per rectangle of the plan ----
   const yTop = H + (storeys - 1) * (H + SLAB);
   const kind = ex.roof;
-  const roofRects = footprintRects(plan, rooms);
+  const rp = opts.top || plan;
+  const rrooms = rp.rooms.filter((r) => !isOutdoor(r.type) && roomPoly(rp, r).length >= 3);
+  const rOuter =
+    rp === plan
+      ? outerWalls
+      : rp.walls.filter(
+          (w) =>
+            !w.h &&
+            rrooms.filter((r) =>
+              r.nodes.some((n, i) => {
+                const m = r.nodes[(i + 1) % r.nodes.length];
+                return (n === w.a && m === w.b) || (n === w.b && m === w.a);
+              }),
+            ).length === 1,
+        );
+  const roofRects = footprintRects(rp, rrooms);
   const flatRoof = () => {
-    rooms.forEach((r) => {
-      const pts = roomPoly(plan, r);
+    rrooms.forEach((r) => {
+      const pts = roomPoly(rp, r);
       const roofSlab = add(
         new THREE.Mesh(new THREE.ExtrudeGeometry(polyShape(pts), { depth: SLAB, bevelEnabled: false }), trim),
         false,
@@ -284,11 +301,11 @@ export function buildShell(plan) {
       roofSlab.rotation.x = -Math.PI / 2;
       roofSlab.position.y = yTop;
     });
-    outerWalls.forEach((w) => {
-      const A = plan.nodes[w.a],
-        B = plan.nodes[w.b],
-        L = wallLen(plan, w),
-        t = (w.t || plan.wallT) + 0.06;
+    rOuter.forEach((w) => {
+      const A = rp.nodes[w.a],
+        B = rp.nodes[w.b],
+        L = wallLen(rp, w),
+        t = (w.t || rp.wallT) + 0.06;
       const m = add(new THREE.Mesh(new THREE.BoxGeometry(L + t, 0.45, t), trim));
       m.position.set((A.x + B.x) / 2, yTop + SLAB + 0.225, (A.y + B.y) / 2);
       m.rotation.y = -Math.atan2(B.y - A.y, B.x - A.x);
@@ -396,10 +413,10 @@ export function buildShell(plan) {
       );
     });
     // a slab under the roof so the house top is closed
-    rooms.forEach((r) => {
+    rrooms.forEach((r) => {
       const rs = add(
         new THREE.Mesh(
-          new THREE.ExtrudeGeometry(polyShape(roomPoly(plan, r)), { depth: SLAB * 0.5, bevelEnabled: false }),
+          new THREE.ExtrudeGeometry(polyShape(roomPoly(rp, r)), { depth: SLAB * 0.5, bevelEnabled: false }),
           trim,
         ),
         false,

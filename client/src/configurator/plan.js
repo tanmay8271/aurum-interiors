@@ -98,6 +98,66 @@ export const ROOF_COLOURS = [
   ["#3a2f2a", "Chocolate"],
 ];
 
+// ---- several floors ----
+// The active floor always lives in the ordinary plan fields (nodes, walls, rooms...), so every editor works
+// unchanged. The other floors wait in `levels[i]`; the active floor's own slot is null while it is being edited.
+const LEVEL_KEYS = ["nodes", "walls", "openings", "rooms", "items"];
+export const MAX_FLOORS = 4;
+export const floorCount = (p) => (p.levels ? p.levels.length : 1);
+export const activeFloor = (p) => (p.levels ? p.level || 0 : 0);
+export const floorName = (i) => (i === 0 ? "Ground floor" : `Floor ${i}`);
+const levelData = (p) => Object.fromEntries(LEVEL_KEYS.map((k) => [k, p[k]]));
+// a read-only plan for floor i (its own geometry, the shared settings)
+export function levelPlan(p, i) {
+  const base = { ...p, levels: undefined, level: undefined };
+  return !p.levels || i === activeFloor(p) ? base : { ...base, ...p.levels[i] };
+}
+export function switchFloor(p, n) {
+  if (!p.levels || n === p.level || !p.levels[n]) return;
+  p.levels[p.level] = levelData(p);
+  Object.assign(p, p.levels[n]);
+  p.levels[n] = null;
+  p.level = n;
+}
+// copies the walls and rooms of the ground floor (no furniture, no garden) as a starting point
+function shellOf(g) {
+  const d = clone(g);
+  d.rooms = d.rooms.filter((r) => !isOutdoor(r.type));
+  d.walls = d.walls.filter((w) => !w.h);
+  const used = new Set([...d.rooms.flatMap((r) => r.nodes), ...d.walls.flatMap((w) => [w.a, w.b])]);
+  d.nodes = Object.fromEntries(Object.entries(d.nodes).filter(([k]) => used.has(k)));
+  const wallIds = new Set(d.walls.map((w) => w.id));
+  d.openings = d.openings.filter((o) => wallIds.has(o.wall));
+  d.items = [];
+  return d;
+}
+export function addFloor(p, copyGround) {
+  if (floorCount(p) >= MAX_FLOORS) return false;
+  if (!p.levels) {
+    p.levels = [null];
+    p.level = 0;
+  }
+  const ground = p.level === 0 ? levelData(p) : p.levels[0];
+  const data = copyGround ? shellOf(ground) : { nodes: {}, walls: [], openings: [], rooms: [], items: [] };
+  p.levels.push(data);
+  switchFloor(p, p.levels.length - 1);
+  return true;
+}
+export function removeFloor(p) {
+  const n = activeFloor(p);
+  if (!p.levels || n === 0) return;
+  const all = p.levels.slice();
+  all.splice(n, 1);
+  Object.assign(p, all[n - 1]);
+  all[n - 1] = null;
+  if (all.length > 1) {
+    p.levels = all;
+    p.level = n - 1;
+  } else {
+    delete p.levels;
+    delete p.level;
+  }
+}
 export const ceilingIsFalse = (c) => !!c && c !== "flat";
 export const WALL_COLOURS = [
   ["#efe9dd", "Warm white"],
@@ -741,7 +801,7 @@ const plain = (v, max = 30) =>
     .replace(/[\u0000-\u001f<>]/g, "")
     .slice(0, max);
 
-export function sanitizePlan(raw) {
+export function sanitizePlan(raw, isFloor = false) {
   if (!raw || typeof raw !== "object" || !raw.nodes || typeof raw.nodes !== "object" || !Array.isArray(raw.walls))
     return null;
   const p = emptyPlan();
@@ -819,6 +879,16 @@ export function sanitizePlan(raw) {
     });
   }
   normalize(p);
+  if (!isFloor && Array.isArray(raw.levels) && raw.levels.length > 1 && raw.levels.length <= MAX_FLOORS) {
+    const act = Math.round(num(raw.level, 0, raw.levels.length - 1, 0));
+    const lv = raw.levels.map((l, i) => {
+      if (i === act) return null;
+      const q = l && typeof l === "object" ? sanitizePlan({ ...raw, ...l, levels: undefined }, true) : null;
+      return q ? levelData(q) : { nodes: {}, walls: [], openings: [], rooms: [], items: [] };
+    });
+    p.levels = lv;
+    p.level = act;
+  }
   return p;
 }
 
