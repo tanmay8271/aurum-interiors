@@ -75,8 +75,16 @@ export default function FurniturePanel({ plan, studio, addItem, addNote, furnish
                 <p className="grp">{g}</p>
                 <div className="furn">
                   {list.map(([k, c]) => (
-                    <button key={k} type="button" onClick={() => addItem(k)}>
-                      + {c.label}
+                    <button key={k} type="button" onClick={() => addItem(k)} title={`Add ${c.label}`}>
+                      <i className="dot" style={{ background: c.color }} />
+                      <span>
+                        {c.label}
+                        {!c.small && (
+                          <small>
+                            {c.w.toFixed(1)} x {c.d.toFixed(1)} m
+                          </small>
+                        )}
+                      </span>
                     </button>
                   ))}
                 </div>

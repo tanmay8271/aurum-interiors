@@ -31,6 +31,11 @@ async function request(path, options = {}) {
 export const api = {
   // Free hosting sleeps when idle; this quietly wakes it up when the site loads.
   wake: () => fetch(BASE + "/api/health").catch(() => {}),
+  // resolves to the health JSON, or null when the server cannot be reached
+  health: () =>
+    fetch(BASE + "/api/health")
+      .then((r) => r.json())
+      .catch(() => null),
   // fields: plain object; files: array of File. Sent as multipart so files can travel with the enquiry.
   sendEnquiry: (fields, files = []) => {
     const form = new FormData();

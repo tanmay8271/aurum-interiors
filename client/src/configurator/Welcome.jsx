@@ -3,6 +3,7 @@ import { useEffect } from "react";
 const STARTS = [
   ["2bhk", "2 BHK home", "A ready sample with furniture. Change anything."],
   ["3bhk", "3 BHK home", "A larger sample layout."],
+  ["villa", "Villa with garden", "House plus lawn, pool, patio and driveway."],
   ["studio", "Studio flat", "One room plus a bathroom."],
   ["blank", "Draw my own", "Start from a blank plan."],
 ];

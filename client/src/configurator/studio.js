@@ -188,6 +188,43 @@ export function starterItems(p, r) {
     case "utility":
       at(main, 0.3, "washer");
       break;
+    case "garden": {
+      const m = 1.6;
+      [
+        [b.x0 + m, b.y0 + m],
+        [b.x1 - m, b.y0 + m],
+        [b.x1 - m, b.y1 - m],
+        [b.x0 + m, b.y1 - m],
+      ].forEach(([x, y], i) => make(p, list, i % 2 ? "palm" : "tree", { x, y }));
+      make(p, list, "hedge", { x: cx, y: b.y0 + 0.5, rot: 0 }, { w: Math.min(5, W - 3) });
+      make(p, list, "flowerbed", { x: b.x0 + 2.4, y: b.y0 + 2.6, rot: 0 });
+      make(p, list, "gardenBench", { x: b.x1 - 2.2, y: b.y0 + 1.2, rot: 0 });
+      if (W * D > 60) make(p, list, "fountain", { x: cx, y: cy });
+      make(p, list, "lampPost", { x: b.x0 + 0.6, y: cy });
+      make(p, list, "lampPost", { x: b.x1 - 0.6, y: cy });
+      break;
+    }
+    case "patio":
+    case "deck":
+      centre("patioTable", 0, 0);
+      centre("parasol", 0, 0);
+      if (W > 2.8) {
+        centre("armchair", -W / 2 + 0.7, 0, 90);
+        centre("armchair", W / 2 - 0.7, 0, 270);
+      }
+      make(p, list, "planter", { x: b.x0 + 0.4, y: b.y0 + 0.4 });
+      make(p, list, "planter", { x: b.x1 - 0.4, y: b.y0 + 0.4 });
+      break;
+    case "pool":
+      make(p, list, "lounger", { x: b.x0 + 0.9, y: b.y1 + 1.4, rot: 0 });
+      make(p, list, "lounger", { x: b.x0 + 1.9, y: b.y1 + 1.4, rot: 0 });
+      make(p, list, "parasol", { x: b.x0 + 1.4, y: b.y1 + 1.4 });
+      make(p, list, "planter", { x: b.x1 - 0.5, y: b.y1 + 0.6 });
+      break;
+    case "driveway":
+      centre("car", 0, 0, D >= W ? 0 : 90);
+      make(p, list, "lampPost", { x: b.x0 + 0.3, y: b.y0 + 0.4 });
+      break;
     case "balcony":
       make(p, list, "plant", { x: b.x0 + 0.35, y: b.y0 + 0.35 });
       make(p, list, "plant", { x: b.x1 - 0.35, y: b.y0 + 0.35 });

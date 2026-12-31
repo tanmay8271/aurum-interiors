@@ -1,13 +1,108 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { floorTexture, floorRough } from "./textures.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { isOutdoor } from "./catalog.js";
+import { floorTexture, floorRough, wallpaperTexture, wallpaperScaleM } from "./textures.js";
 import { buildItem } from "./furniture.js";
 import { CATALOG } from "./catalog.js";
-import { bounds, roomPoly, polyCentroid, pointInPoly, wallLen, openingsOf } from "./plan.js";
+import { bounds, roomPoly, polyCentroid, pointInPoly, wallLen, openingsOf, ceilingIsFalse, CEILINGS } from "./plan.js";
 
 const EYE = 1.6;
 const RADIUS = 0.22;
+
+// Scale a box's texture coordinates so a pattern keeps the same real-world size on any wall length.
+function boxUV(geo, w, h, d, tile) {
+  const uv = geo.attributes.uv,
+    dims = [
+      [d, h],
+      [d, h],
+      [w, d],
+      [w, d],
+      [w, h],
+      [w, h],
+    ];
+  for (let f = 0; f < 6; f++)
+    for (let v = 0; v < 4; v++) {
+      const i = f * 4 + v;
+      uv.setXY(i, (uv.getX(i) * dims[f][0]) / tile, (uv.getY(i) * dims[f][1]) / tile);
+    }
+  uv.needsUpdate = true;
+}
+
+// False ceiling designs for rectangular rooms. Other room shapes use the floating panel.
+function rectCeiling(style, b, H, ceil, mats) {
+  const { ceilMat, dropMat, cove, wood } = mats;
+  const W = b.x1 - b.x0,
+    D = b.y1 - b.y0,
+    cx = (b.x0 + b.x1) / 2,
+    cy = (b.y0 + b.y1) / 2;
+  const box = (x, y, w, d, h, yc, m) => {
+    if (w < 0.01 || d < 0.01) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, yc, y);
+    ceil.add(mesh);
+  };
+  // a frame of four strips between an outer and inner rectangle, hung `drop` below the slab
+  const frame = (inset0, inset1, drop) => {
+    const t = 0.04,
+      yc = H - drop + t / 2,
+      bw = inset1 - inset0;
+    box(cx, b.y0 + inset0 + bw / 2, W - inset0 * 2, bw, t, yc, dropMat);
+    box(cx, b.y1 - inset0 - bw / 2, W - inset0 * 2, bw, t, yc, dropMat);
+    box(b.x0 + inset0 + bw / 2, cy, bw, D - inset0 * 2 - bw * 2, t, yc, dropMat);
+    box(b.x1 - inset0 - bw / 2, cy, bw, D - inset0 * 2 - bw * 2, t, yc, dropMat);
+    // vertical lip on the inner edge, then a glowing strip just inside it
+    const lip = 0.03,
+      lh = drop;
+    box(cx, b.y0 + inset1, W - inset1 * 2 + lip, lip, lh, H - lh / 2, dropMat);
+    box(cx, b.y1 - inset1, W - inset1 * 2 + lip, lip, lh, H - lh / 2, dropMat);
+    box(b.x0 + inset1, cy, lip, D - inset1 * 2, lh, H - lh / 2, dropMat);
+    box(b.x1 - inset1, cy, lip, D - inset1 * 2, lh, H - lh / 2, dropMat);
+    const g = 0.07;
+    box(cx, b.y0 + inset1 + g, W - inset1 * 2, 0.03, 0.02, H - 0.012, cove);
+    box(cx, b.y1 - inset1 - g, W - inset1 * 2, 0.03, 0.02, H - 0.012, cove);
+    box(b.x0 + inset1 + g, cy, 0.03, D - inset1 * 2 - g * 2, 0.02, H - 0.012, cove);
+    box(b.x1 - inset1 - g, cy, 0.03, D - inset1 * 2 - g * 2, 0.02, H - 0.012, cove);
+  };
+  if (style === "tray") {
+    frame(0, Math.min(0.5, W * 0.2, D * 0.2), 0.16);
+  } else if (style === "double") {
+    const b1 = Math.min(0.35, W * 0.12, D * 0.12),
+      b2 = Math.min(0.75, W * 0.24, D * 0.24);
+    frame(0, b1, 0.1);
+    frame(b1, b2, 0.2);
+  } else if (style === "grid") {
+    const nx = Math.max(2, Math.round(W / 1.2)),
+      ny = Math.max(2, Math.round(D / 1.2)),
+      bw = 0.07,
+      bh = 0.12;
+    for (let i = 0; i <= nx; i++) box(b.x0 + (W * i) / nx, cy, bw, D, bh, H - bh / 2, dropMat);
+    for (let j = 0; j <= ny; j++) box(cx, b.y0 + (D * j) / ny, W, bw, bh, H - bh / 2, dropMat);
+    // a soft glow in each coffer
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < ny; j++)
+        box(
+          b.x0 + (W * (i + 0.5)) / nx,
+          b.y0 + (D * (j + 0.5)) / ny,
+          W / nx - 0.3,
+          D / ny - 0.3,
+          0.01,
+          H - 0.008,
+          cove,
+        );
+  } else if (style === "baton") {
+    const m = 0.45,
+      iw = W - m * 2,
+      id = D - m * 2;
+    if (iw < 0.6 || id < 0.6) return;
+    box(cx, cy, iw, id, 0.01, H - 0.01, cove);
+    const n = Math.min(70, Math.floor(iw / 0.14));
+    for (let i = 0; i < n; i++) box(b.x0 + m + 0.07 + i * 0.14, cy, 0.05, id, 0.08, H - 0.1, wood);
+    box(cx, b.y0 + m, iw + 0.06, 0.05, 0.1, H - 0.05, wood);
+    box(cx, b.y1 - m, iw + 0.06, 0.05, 0.1, H - 0.05, wood);
+  }
+}
 
 function buildWorld(plan) {
   const root = new THREE.Group();
@@ -16,9 +111,16 @@ function buildWorld(plan) {
   const segs = [],
     boxes = [];
   const wallMats = new Map();
-  const wallMat = (c) => {
-    if (!wallMats.has(c)) wallMats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 }));
-    return wallMats.get(c);
+  const wallMat = (c, paper) => {
+    const key = c + "|" + paper;
+    if (!wallMats.has(key))
+      wallMats.set(
+        key,
+        paper
+          ? new THREE.MeshStandardMaterial({ map: wallpaperTexture(paper, c), roughness: 0.88 })
+          : new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 }),
+      );
+    return wallMats.get(key);
   };
   const trim = new THREE.MeshStandardMaterial({ color: "#f7f5f0", roughness: 0.6 });
   const wood = new THREE.MeshStandardMaterial({ color: "#a47a52", roughness: 0.6 });
@@ -40,7 +142,7 @@ function buildWorld(plan) {
       dx = (B.x - A.x) / L,
       dy = (B.y - A.y) / L;
     const t = w.t || plan.wallT,
-      hh = H + idx * 0.0004;
+      hh = (w.h || H) + idx * 0.0004;
     const place = (obj, s, y) => {
       obj.position.set(A.x + dx * s, y, A.y + dy * s);
       obj.rotation.y = -ang;
@@ -50,7 +152,10 @@ function buildWorld(plan) {
       const a = s0 <= 0.001 ? -t / 2 : s0,
         b = s1 >= L - 0.001 ? L + t / 2 : s1;
       if (b - a < 0.005 || y1 - y0 < 0.005) return;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(b - a, y1 - y0, t), wallMat(w.c || plan.wallColor));
+      const paper = w.p === "none" ? "" : w.p || plan.wallPaper || "";
+      const geo = new THREE.BoxGeometry(b - a, y1 - y0, t);
+      if (paper) boxUV(geo, b - a, y1 - y0, t, wallpaperScaleM);
+      const m = new THREE.Mesh(geo, wallMat(w.c || plan.wallColor, paper));
       place(m, (a + b) / 2, (y0 + y1) / 2);
       m.castShadow = true;
       m.receiveShadow = true;
@@ -128,7 +233,21 @@ function buildWorld(plan) {
 
   const lights = [];
   const cove = new THREE.MeshStandardMaterial({ color: "#fff1d6", emissive: "#ffd9a0", emissiveIntensity: 1.6 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: "#faf8f3", roughness: 1, side: THREE.DoubleSide });
+  // a little self-light so ceilings read as white from underneath, with dropped sections one shade darker
+  const ceilMat = new THREE.MeshStandardMaterial({
+    color: "#faf8f3",
+    roughness: 1,
+    side: THREE.DoubleSide,
+    emissive: "#e9e3d6",
+    emissiveIntensity: 0.5,
+  });
+  const dropMat = new THREE.MeshStandardMaterial({
+    color: "#efe6d4",
+    roughness: 1,
+    side: THREE.DoubleSide,
+    emissive: "#cfc5ae",
+    emissiveIntensity: 0.4,
+  });
   plan.rooms.forEach((r) => {
     const pts = roomPoly(plan, r);
     if (pts.length < 3) return;
@@ -138,16 +257,33 @@ function buildWorld(plan) {
       geo,
       new THREE.MeshStandardMaterial({ map: floorTexture(r.floor), roughness: floorRough(r.floor) }),
     );
+    const out = isOutdoor(r.type);
     fm.rotation.x = -Math.PI / 2;
-    fm.position.y = 0.002;
+    fm.position.y = out ? 0.001 : 0.003;
+    if (r.floor === "water") {
+      fm.material.metalness = 0.2;
+      fm.material.envMapIntensity = 2;
+      fm.position.y = 0.012;
+    }
     fm.receiveShadow = true;
     root.add(fm);
+    if (out) return;
     const cm = new THREE.Mesh(geo, ceilMat);
     cm.rotation.x = -Math.PI / 2;
     cm.position.y = H;
     ceil.add(cm);
     const c = polyCentroid(pts);
-    if (r.ceiling === "false" && pts.length <= 12) {
+    const xs = pts.map((q) => q.x),
+      ys = pts.map((q) => q.y),
+      bb = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    const area =
+      Math.abs(pts.reduce((a, q, i) => a + q.x * pts[(i + 1) % pts.length].y - pts[(i + 1) % pts.length].x * q.y, 0)) /
+      2;
+    const isRect = area > 0.98 * (bb.x1 - bb.x0) * (bb.y1 - bb.y0) && pts.length <= 8;
+    const design = Object.hasOwn(CEILINGS, r.ceiling) ? r.ceiling : "flat";
+    if (isRect && design !== "flat" && design !== "false") {
+      rectCeiling(design, bb, H, ceil, { ceilMat, dropMat, cove, wood });
+    } else if (ceilingIsFalse(design) && pts.length <= 12) {
       // a lowered panel with a glowing gap around it
       const drop = 0.14,
         inset = 0.4;
@@ -159,7 +295,7 @@ function buildWorld(plan) {
       });
       const pm = new THREE.Mesh(
         new THREE.ShapeGeometry(new THREE.Shape(ring.map((q) => new THREE.Vector2(q.x, -q.y)))),
-        ceilMat,
+        dropMat,
       );
       pm.rotation.x = -Math.PI / 2;
       pm.position.y = H - drop;
@@ -176,7 +312,7 @@ function buildWorld(plan) {
           y: (pts[i].y + pts[(i + 1) % pts.length].y) / 2 - my,
         };
         const ol = Math.hypot(out.x, out.y) || 1;
-        const lip = new THREE.Mesh(new THREE.BoxGeometry(L, drop, 0.03), ceilMat);
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(L, drop, 0.03), dropMat);
         lip.position.set(mx, H - drop / 2, my);
         lip.rotation.y = -ang;
         ceil.add(lip);
@@ -188,15 +324,23 @@ function buildWorld(plan) {
     }
     if (lights.length < 10 && pointInPoly(c, pts)) {
       const light = new THREE.PointLight("#ffe2b8", 0, 9, 1.4);
-      light.position.set(c.x, H - (r.ceiling === "false" ? 0.5 : 0.4), c.y);
+      light.position.set(c.x, H - (ceilingIsFalse(r.ceiling) ? 0.5 : 0.4), c.y);
       root.add(light);
       lights.push(light);
     }
   });
   plan.items.forEach((it) => {
     root.add(buildItem(it, H));
-    if (!CATALOG[it.type]?.free && it.type !== "plant")
+    const cat = CATALOG[it.type];
+    if (cat?.trunk) boxes.push({ cx: it.x, cy: it.y, hw: cat.trunk / 2, hd: cat.trunk / 2, rot: 0 });
+    else if (!cat?.free && it.type !== "plant")
       boxes.push({ cx: it.x, cy: it.y, hw: it.w / 2, hd: it.d / 2, rot: (it.rot * Math.PI) / 180 });
+    if (cat?.lamp && lights.length < 10) {
+      const lp = new THREE.PointLight("#ffe2b8", 0, 7, 1.6);
+      lp.position.set(it.x, cat.h - 0.2, it.y);
+      root.add(lp);
+      lights.push(lp);
+    }
   });
   return { root, ceil, segs: wallSegs, boxes, lights };
 }
@@ -278,12 +422,12 @@ function setLocal(p, b, lx, lz, c, s) {
 }
 
 const LOOKS = {
-  day: { hemi: [1.7, "#ffffff", "#cfc8ba"], sun: [2.3, "#fff6e8"], bg: "#efebe3", ground: "#dad4c7", lamps: 0 },
+  day: { hemi: [1.7, "#ffffff", "#cfc8ba"], sun: [2.3, "#fff6e8"], bg: "#e6edf2", ground: "#c4c9a6", lamps: 0 },
   evening: { hemi: [0.75, "#ffcf9e", "#6d5444"], sun: [1.0, "#ff9d5c"], bg: "#e9b88f", ground: "#a89684", lamps: 3 },
   night: { hemi: [0.2, "#7c92c4", "#1f2430"], sun: [0.1, "#8ea3d6"], bg: "#141a2b", ground: "#1c2132", lamps: 4 },
 };
 
-const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", onPlayer, onFail }, ref) {
+const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", onPlayer, onFail, emptyHint = "" }, ref) {
   const host = useRef(null);
   const S = useRef({}); // three objects and live state
   const planRef = useRef(plan);
@@ -297,7 +441,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
       return s.renderer.domElement.toDataURL("image/png");
     },
     resetView() {
-      fitCamera(true);
+      fitCamera(S.current.mode === "top");
     },
     teleport(x, y, yaw) {
       const s = S.current;
@@ -372,11 +516,22 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     el.appendChild(renderer.domElement);
     renderer.domElement.style.display = "block";
     renderer.domElement.style.touchAction = "none";
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#efebe3");
+    // soft studio reflections on floors, glass and furniture
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.3;
+      pmrem.dispose();
+    } catch {
+      /* the scene still renders without reflections */
+    }
     const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 300);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -386,7 +541,9 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     scene.add(new THREE.HemisphereLight("#ffffff", "#cfc8ba", 1.7));
     const sun = new THREE.DirectionalLight("#fff6e8", 2.3);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const big = Math.min(window.innerWidth, window.innerHeight) > 700;
+    sun.shadow.mapSize.set(big ? 4096 : 2048, big ? 4096 : 2048);
+    sun.shadow.radius = 3;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
     scene.add(sun, sun.target);
@@ -412,6 +569,13 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
       player: { x: 0, y: 0, yaw: 0, pitch: 0 },
       mode: "orbit",
       lastReport: 0,
+      lampI: 0,
+      fovT: 55,
+      bob: 0,
+      bobT: 0,
+      tween: null,
+      rise: null,
+      tmpC: new THREE.Color(),
     });
 
     const resize = () => {
@@ -477,9 +641,39 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     window.addEventListener("blur", () => s.keys.clear());
 
     let last = performance.now();
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     renderer.setAnimationLoop((now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      // smooth change between day, evening and night
+      const lk = s.lookT;
+      if (lk) {
+        const k = 1 - Math.exp(-dt * 4.5);
+        s.hemi.intensity += (lk.hemi[0] - s.hemi.intensity) * k;
+        s.hemi.color.lerp(s.tmpC.set(lk.hemi[1]), k);
+        s.hemi.groundColor.lerp(s.tmpC.set(lk.hemi[2]), k);
+        sun.intensity += (lk.sun[0] - sun.intensity) * k;
+        sun.color.lerp(s.tmpC.set(lk.sun[1]), k);
+        scene.background.lerp(s.tmpC.set(lk.bg), k);
+        ground.material.color.lerp(s.tmpC.set(lk.ground), k);
+        s.lampI += (lk.lamps - s.lampI) * k;
+        s.world?.lights.forEach((l) => {
+          l.intensity = s.lampI;
+        });
+      }
+      // field of view eases when entering or leaving walk mode
+      if (Math.abs(camera.fov - s.fovT) > 0.05) {
+        camera.fov += (s.fovT - camera.fov) * Math.min(1, dt * 7);
+        camera.updateProjectionMatrix();
+      }
+      // rooms rise out of the floor the first time they appear
+      if (s.rise && s.world) {
+        s.rise.t = Math.min(1, s.rise.t + dt / 1.0);
+        const e = 1 - Math.pow(1 - s.rise.t, 3);
+        s.world.root.scale.y = Math.max(0.001, e);
+        s.world.ceil.scale.y = Math.max(0.001, e);
+        if (s.rise.t >= 1) s.rise = null;
+      }
       if (s.mode === "walk") {
         const k = new Set([...s.keys, ...s.pad]),
           p = s.player;
@@ -500,13 +694,29 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
           p.y += ((-fx / n) * sn + (fz / n) * c) * sp;
           collide(s.world, p);
         }
-        camera.position.set(p.x, EYE, p.y);
+        // a very gentle step bob while moving
+        const moving = fx || fz ? 1 : 0;
+        s.bob += (moving - s.bob) * Math.min(1, dt * 8);
+        s.bobT += dt * (k.has("run") ? 11 : 7.5) * moving;
+        const bobY = Math.sin(s.bobT) * 0.014 * s.bob;
+        camera.position.set(p.x, EYE + bobY, p.y);
         camera.rotation.set(p.pitch, p.yaw, 0, "YXZ");
         if (now - s.lastReport > 120) {
           s.lastReport = now;
           s.onPlayer && s.onPlayer({ x: p.x, y: p.y, yaw: p.yaw });
         }
-      } else controls.update();
+      } else {
+        // smooth fly between orbit and top views
+        if (s.tween) {
+          const tw = s.tween;
+          tw.t = Math.min(1, tw.t + dt / tw.dur);
+          const e = ease(tw.t);
+          camera.position.lerpVectors(tw.p0, tw.p1, e);
+          controls.target.lerpVectors(tw.t0, tw.t1, e);
+          if (tw.t >= 1) s.tween = null;
+        }
+        controls.update();
+      }
       renderer.render(scene, camera);
     });
     s.fit = fitCamera;
@@ -533,15 +743,9 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     const s = S.current,
       look = LOOKS[lighting] || LOOKS.day;
     if (!s.scene) return;
-    s.hemi.intensity = look.hemi[0];
-    s.hemi.color.set(look.hemi[1]);
-    s.hemi.groundColor.set(look.hemi[2]);
-    s.sun.intensity = look.sun[0];
-    s.sun.color.set(look.sun[1]);
-    s.scene.background.set(look.bg);
-    s.ground.material.color.set(look.ground);
+    s.lookT = look; // the animation loop eases towards it
     s.world?.lights.forEach((l) => {
-      l.intensity = look.lamps;
+      l.intensity = s.lampI;
     });
   }
 
@@ -574,6 +778,11 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
       if (s.mode !== "walk") fitCamera(s.mode === "top");
       s.fitted = { has, span, cx, cy };
     }
+    if (first && has) {
+      s.world.root.scale.y = 0.001;
+      s.world.ceil.scale.y = 0.001;
+      s.rise = { t: 0 };
+    }
     if (first) {
       const sp = spawnPoint();
       s.player.x = sp.x;
@@ -594,15 +803,28 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     if (s.world) s.world.ceil.visible = mode === "walk";
     s.controls.enabled = mode !== "walk";
     if (mode === "walk") {
-      s.camera.fov = 72;
+      s.fovT = 72;
+      s.tween = null;
       s.camera.near = 0.05;
       s.camera.updateProjectionMatrix();
     } else {
+      s.fovT = 55;
       s.camera.fov = 55;
       s.camera.updateProjectionMatrix();
       s.camera.rotation.set(0, 0, 0);
+      const p0 = s.camera.position.clone(),
+        t0 = s.controls.target.clone();
       fitCamera(mode === "top");
+      const p1 = s.camera.position.clone(),
+        t1 = s.controls.target.clone();
+      if (s.modeSeen && p0.distanceTo(p1) > 0.01) {
+        s.camera.position.copy(p0);
+        s.controls.target.copy(t0);
+        s.controls.update();
+        s.tween = { t: 0, dur: 0.9, p0, p1, t0, t1 };
+      }
     }
+    s.modeSeen = true;
   }, [mode]);
 
   const hold = (code) => ({
@@ -617,6 +839,12 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
   return (
     <div className="v3d">
       <div ref={host} className="v3d-canvas" />
+      {emptyHint && (
+        <div className="cfg3d-empty">
+          <strong>Nothing to show in 3D yet</strong>
+          <span>{emptyHint}</span>
+        </div>
+      )}
       {mode === "walk" && (
         <>
           <p className="v3d-hint">Drag to look. W A S D or the arrow keys to move, Shift to run.</p>

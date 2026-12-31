@@ -35,6 +35,12 @@ export default function Chatbot() {
   const inputRef = useRef(null);
   const btnRef = useRef(null);
   const first = useRef(true);
+  const [aiOff, setAiOff] = useState(false);
+
+  // when the server says the assistant is switched off, hide the chat button instead of showing a chat that cannot answer
+  useEffect(() => {
+    api.health().then((h) => h?.ai === "off" && setAiOff(true));
+  }, []);
 
   useEffect(() => {
     try {
@@ -135,6 +141,7 @@ export default function Chatbot() {
   }
 
   const onlyGreeting = msgs.length === 1;
+  if (aiOff) return null;
 
   return (
     <div className="chat">

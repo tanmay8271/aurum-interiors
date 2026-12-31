@@ -1,8 +1,8 @@
 // Bill of quantities: what the layout contains, measured from the plan.
 // Quantities come from the drawing. Rates are the studio's own and are typed in by the studio (saved in the browser);
 // nothing here invents a price.
-import { CATALOG, ROOM_TYPES } from "./catalog.js";
-import { FLOORS, dist, roomArea, roomPoly } from "./plan.js";
+import { CATALOG, ROOM_TYPES, isOutdoor } from "./catalog.js";
+import { CEILINGS, FLOORS, ceilingIsFalse, dist, roomArea, roomPoly } from "./plan.js";
 
 const SQFT = 10.7639;
 export const sqft = (m2) => m2 * SQFT;
@@ -58,7 +58,8 @@ export function takeoff(p) {
   p.rooms.forEach((r) => {
     const t = roomTakeoff(p, r);
     floor[r.floor] = (floor[r.floor] || 0) + t.area;
-    (r.ceiling === "false" ? ceilFalse : ceilFlat).m2 += t.area;
+    if (isOutdoor(r.type)) return;
+    (ceilingIsFalse(r.ceiling) ? ceilFalse : ceilFlat).m2 += t.area;
     wall += t.wallArea;
     skirting += t.skirting;
   });
@@ -117,6 +118,6 @@ export const roomRows = (p) =>
       sides: pts.length,
       area: t.area,
       floor: FLOORS[r.floor]?.label || r.floor,
-      ceiling: r.ceiling === "false" ? "False ceiling" : "Plain ceiling",
+      ceiling: ceilingIsFalse(r.ceiling) ? `False ceiling: ${CEILINGS[r.ceiling]?.label || "design"}` : "Plain ceiling",
     };
   });

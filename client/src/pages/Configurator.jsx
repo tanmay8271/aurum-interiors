@@ -4,10 +4,12 @@ import Editor2D from "../configurator/Editor2D.jsx";
 import Viewer3D from "../configurator/Viewer3D.jsx";
 import { autoTrace } from "../configurator/autotrace.js";
 import { setHandoff } from "../configurator/handoff.js";
-import { CATALOG } from "../configurator/catalog.js";
+import { CATALOG, TINT_SWATCHES } from "../configurator/catalog.js";
 import { packages } from "../data/packages.js";
 import {
   FLOORS,
+  WALLPAPERS,
+  CEILINGS,
   UNITS,
   clashingItems,
   sanitizePlan,
@@ -396,10 +398,15 @@ export default function Configurator() {
     push(planRef.current);
     live(next);
     setSel(null);
+    // a new design starts clean: drop any floor plan picture left from an earlier upload
+    setUnder(null);
+    if (tool === "image" || tool === "calibrate") setTool("select");
     setTimeout(() => {
       ed.current?.fit();
-    }, 0);
-    v3.current?.resetView();
+      v3.current?.resetView();
+    }, 80);
+    // once more after the panes have settled, so the 3D camera is framed on the final size
+    setTimeout(() => v3.current?.resetView(), 450);
     setNote(
       id === "blank"
         ? "Blank plan. Choose Wall or Room and start drawing."
@@ -823,6 +830,32 @@ export default function Configurator() {
                   }
                 />
                 <label className="num">
+                  <span>Height</span>
+                  <select
+                    value={wall.h ? String(wall.h) : ""}
+                    onChange={(e) =>
+                      upd("walls", wall.id, (w) => {
+                        if (e.target.value) w.h = Number(e.target.value);
+                        else delete w.h;
+                      })
+                    }
+                  >
+                    <option value="">Full height ({plan.wallH} m)</option>
+                    {wall.h && ![0.05, 0.08, 0.12, 0.45, 0.9, 1.2, 1.5, 1.8, 2.4].includes(wall.h) && (
+                      <option value={String(wall.h)}>{wall.h} m</option>
+                    )}
+                    <option value="0.05">Kerb edge (5 cm)</option>
+                    <option value="0.08">Step edge (8 cm)</option>
+                    <option value="0.12">Pool coping (12 cm)</option>
+                    <option value="0.45">Seating wall (45 cm)</option>
+                    <option value="0.9">Railing / parapet (90 cm)</option>
+                    <option value="1.2">Garden wall (1.2 m)</option>
+                    <option value="1.5">Boundary wall (1.5 m)</option>
+                    <option value="1.8">Compound wall (1.8 m)</option>
+                    <option value="2.4">High compound wall (2.4 m)</option>
+                  </select>
+                </label>
+                <label className="num">
                   <span>Colour</span>
                   <input
                     type="color"
@@ -847,8 +880,29 @@ export default function Configurator() {
                     </button>
                   )}
                 </label>
+                <label className="num">
+                  <span>Wallpaper</span>
+                  <select
+                    value={wall.p || ""}
+                    onChange={(e) =>
+                      upd("walls", wall.id, (w) => {
+                        if (e.target.value) w.p = e.target.value;
+                        else delete w.p;
+                      })
+                    }
+                  >
+                    <option value="">Same as the rest of the house</option>
+                    <option value="none">Plain paint only</option>
+                    {Object.entries(WALLPAPERS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <p className="muted">
-                  Changing the length moves the far end and the walls that meet it, so rooms stay square.
+                  Give this wall its own colour and wallpaper for an accent wall. Changing the length moves the far end
+                  and the walls that meet it, so rooms stay square.
                 </p>
                 {studio && (
                   <>
@@ -920,8 +974,11 @@ export default function Configurator() {
                       })
                     }
                   >
-                    <option value="flat">Plain ceiling</option>
-                    <option value="false">False ceiling with cove light</option>
+                    {Object.entries(CEILINGS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <p className="stat">
@@ -1147,15 +1204,34 @@ export default function Configurator() {
                 />
                 <label className="num">
                   <span>Colour</span>
-                  <input
-                    type="color"
-                    value={item.color}
-                    onChange={(e) =>
-                      upd("items", item.id, (i) => {
-                        i.color = e.target.value;
-                      })
-                    }
-                  />
+                  <span className="swatches swatches-lg">
+                    {(TINT_SWATCHES[CATALOG[item.type]?.tint] || TINT_SWATCHES.any).map(([c, n]) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className="sw"
+                        title={n}
+                        aria-label={n}
+                        aria-pressed={item.color?.toLowerCase() === c}
+                        style={{ background: c }}
+                        onClick={() =>
+                          upd("items", item.id, (i) => {
+                            i.color = c;
+                          })
+                        }
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      aria-label="Custom colour"
+                      value={item.color}
+                      onChange={(e) =>
+                        upd("items", item.id, (i) => {
+                          i.color = e.target.value;
+                        })
+                      }
+                    />
+                  </span>
                 </label>
                 <div className="row">
                   <button
@@ -1330,9 +1406,17 @@ export default function Configurator() {
                   </label>
                   {under && (
                     <>
-                      <p className="stat">
-                        Scale: <strong>{under.calibrated ? "set" : "not set yet"}</strong>
-                      </p>
+                      <ol className="steps">
+                        <li className={under.calibrated ? "done" : "now"}>
+                          Set the scale (click two points, enter the real distance)
+                        </li>
+                        <li className={plan.walls.length ? "done" : under.calibrated ? "now" : ""}>
+                          Find or trace the walls (Auto-detect, or the Wall tool)
+                        </li>
+                        <li className={plan.rooms.length ? "done" : plan.walls.length ? "now" : ""}>
+                          Press "Make floors from walls", then add doors and windows
+                        </li>
+                      </ol>
                       <div className="row">
                         <button
                           type="button"
@@ -1524,6 +1608,13 @@ export default function Configurator() {
               lighting={lighting}
               onPlayer={setPlayer}
               onFail={() => setNoGL(true)}
+              emptyHint={
+                plan.walls.length === 0
+                  ? under
+                    ? "Set the scale, then trace the walls over your image (or use Auto-detect). The 3D model appears as soon as there are walls."
+                    : "Draw walls or a room in the plan, or pick a sample layout with New design."
+                  : ""
+              }
             />
           )}
         </section>

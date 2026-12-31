@@ -1,4 +1,4 @@
-import { AGAINST_WALL, CATALOG, ROOM_TYPES } from "./catalog.js";
+import { AGAINST_WALL, CATALOG, ROOM_TYPES, isOutdoor } from "./catalog.js";
 
 // Best guess of a room type from its name ("Bedroom 2" -> bedroom).
 export function guessType(name = "") {
@@ -13,6 +13,11 @@ export function guessType(name = "") {
   if (/study|office/.test(n)) return "study";
   if (/pooja|puja|prayer/.test(n)) return "pooja";
   if (/utility|laundry/.test(n)) return "utility";
+  if (/pool|swim/.test(n)) return "pool";
+  if (/garden|lawn|yard|plot/.test(n)) return "garden";
+  if (/drive|parking|porch|car/.test(n)) return "driveway";
+  if (/deck/.test(n)) return "deck";
+  if (/patio|courtyard/.test(n)) return "patio";
   if (/balcon|terrace/.test(n)) return "balcony";
   return "other";
 }
@@ -27,10 +32,41 @@ const EPS = 0.012;
 export const FLOORS = {
   oak: { label: "Oak planks" },
   walnut: { label: "Walnut planks" },
+  lightoak: { label: "Pale oak planks" },
+  herringbone: { label: "Herringbone wood" },
   marble: { label: "White marble" },
+  beige: { label: "Beige vitrified tile" },
   tile: { label: "Grey tile" },
+  granite: { label: "Black granite" },
+  terrazzo: { label: "Terrazzo" },
   concrete: { label: "Polished concrete" },
+  grass: { label: "Lawn grass", out: true },
+  paving: { label: "Stone paving", out: true },
+  gravel: { label: "Gravel", out: true },
+  deck: { label: "Outdoor timber deck", out: true },
+  water: { label: "Pool water", out: true },
 };
+// Wallpaper patterns. The wall colour is used as the base of the paper, so the same pattern comes in any colour.
+export const WALLPAPERS = {
+  pinstripe: { label: "Pinstripe" },
+  stripe: { label: "Wide stripe" },
+  lattice: { label: "Diamond lattice" },
+  dots: { label: "Polka dots" },
+  leaf: { label: "Leaf" },
+  linen: { label: "Linen weave" },
+  slat: { label: "Wood slat panel" },
+  wash: { label: "Marble wash" },
+};
+// False ceiling designs. "false" is the original floating panel with cove light, kept under that id for saved designs.
+export const CEILINGS = {
+  flat: { label: "Plain ceiling", note: "Painted flat ceiling" },
+  false: { label: "Floating panel", note: "Lowered panel with a glowing cove gap" },
+  tray: { label: "Tray with cove", note: "Dropped border, raised centre, light along the edge" },
+  double: { label: "Two-step", note: "Two dropped levels with cove light" },
+  grid: { label: "Coffered grid", note: "Beams in a grid" },
+  baton: { label: "Wooden baton", note: "Timber slats over a warm glow" },
+};
+export const ceilingIsFalse = (c) => !!c && c !== "flat";
 export const WALL_COLOURS = [
   ["#efe9dd", "Warm white"],
   ["#d9cdb8", "Sand"],
@@ -47,6 +83,7 @@ export function emptyPlan() {
     wallH: 2.7,
     wallT: 0.115,
     wallColor: "#efe9dd",
+    wallPaper: "",
     meta: { project: "", client: "" },
     nodes: {},
     walls: [],
@@ -84,6 +121,8 @@ export const openingsOf = (p, wid) => p.openings.filter((o) => o.wall === wid).s
 function splitWall(p, w, nid, s) {
   const w2 = { id: uid("w"), a: nid, b: w.b, t: w.t };
   if (w.c) w2.c = w.c;
+  if (w.p) w2.p = w.p;
+  if (w.h) w2.h = w.h;
   w.b = nid;
   p.openings.forEach((o) => {
     if (o.wall === w.id && o.pos > s) {
@@ -489,7 +528,7 @@ export function summary(p) {
   const rooms = p.rooms.map((r) => {
     const rc = rectOf(p, r),
       a = roomArea(p, r);
-    return `${r.name} (${ROOM_TYPES[r.type]?.label || "Room"}): ${rc ? `${(rc.x1 - rc.x0).toFixed(2)} x ${(rc.y1 - rc.y0).toFixed(2)} m, ` : ""}${a.toFixed(1)} m2, ${FLOORS[r.floor]?.label || r.floor} floor${r.ceiling === "false" ? ", false ceiling" : ""}`;
+    return `${r.name} (${ROOM_TYPES[r.type]?.label || "Room"}): ${rc ? `${(rc.x1 - rc.x0).toFixed(2)} x ${(rc.y1 - rc.y0).toFixed(2)} m, ` : ""}${a.toFixed(1)} m2, ${FLOORS[r.floor]?.label || r.floor} floor${ceilingIsFalse(r.ceiling) ? `, ${(CEILINGS[r.ceiling]?.label || "false ceiling").toLowerCase()} ceiling` : ""}`;
   });
   const total = p.rooms.reduce((s, r) => s + roomArea(p, r), 0);
   const items = {};
@@ -507,6 +546,9 @@ export function summary(p) {
     text:
       head +
       `Layout from the Aurum design studio.\nTotal floor area: ${total.toFixed(1)} m2 (${Math.round(total * 10.7639)} sq ft). Wall height ${p.wallH} m.\n` +
+      (p.wallPaper
+        ? `Wall finish: ${WALLPAPERS[p.wallPaper].label} wallpaper in colour ${p.wallColor}.\n`
+        : `Wall paint colour: ${p.wallColor}.\n`) +
       (rooms.length ? rooms.map((r) => "- " + r).join("\n") + "\n" : "") +
       `Doors: ${p.openings.filter((o) => o.kind === "door").length}, windows: ${p.openings.filter((o) => o.kind === "window").length}.` +
       (Object.keys(items).length
@@ -559,6 +601,52 @@ export function preset(id) {
       mk("bed", 7.0, 5.6, 0),
       mk("kitchenCounter", 1.5, 7.0, 0),
       mk("desk", 5.7, 7.0, 0),
+    );
+  } else if (id === "villa") {
+    addRect(p, 0, 0, 6, 5, "Living room", "marble");
+    addRect(p, 6, 0, 6, 5, "Dining", "marble");
+    addRect(p, 0, 5, 4, 4, "Kitchen", "tile");
+    addRect(p, 4, 5, 4.5, 4, "Master bedroom", "walnut");
+    addRect(p, 8.5, 5, 3.5, 4, "Bedroom 2", "oak");
+    normalize(p);
+    openAt(p, 3.0, 9, "door", 1.1);
+    openAt(p, 6.0, 2.0, "door", 1.4);
+    openAt(p, 3.0, 0, "window", 2.0);
+    openAt(p, 9.0, 0, "window", 2.0);
+    openAt(p, 12, 2.5, "window", 1.6);
+    openAt(p, 6.2, 9, "window", 1.4);
+    openAt(p, 10.2, 9, "window", 1.2);
+    openAt(p, 4, 7, "door", 0.9);
+    openAt(p, 8.5, 7, "door", 0.9);
+    addOutdoor(p, "garden", { x: -4, y: -6.5, w: 20, d: 23.5 });
+    addOutdoor(p, "patio", { x: 3, y: -4.2, w: 4.6, d: 3.6 });
+    addOutdoor(p, "pool", { x: 9, y: -4.8, w: 6, d: 3.2 });
+    addOutdoor(p, "driveway", { x: 1, y: 10.5, w: 3.2, d: 5.5 });
+    normalize(p);
+    p.items.push(
+      mk("sofa", 3, 0.8, 0),
+      mk("tvUnit", 3, 4.6, 180),
+      mk("diningTable", 9, 2.5, 0),
+      mk("bed", 6.2, 6.2, 0),
+      mk("bed", 10.2, 6.2, 0),
+      mk("kitchenCounter", 2, 8.6, 0),
+      mk("tree", -2, -4, 0),
+      mk("palm", 14.5, 15, 0),
+      mk("tree", 14, 12, 0),
+      mk("palm", -2.5, 6, 0),
+      mk("shrub", 6, 12, 0),
+      mk("shrub", 7.2, 12.4, 0),
+      mk("flowerbed", 9, 12, 0),
+      mk("hedge", 7, 16, 0),
+      mk("patioTable", 5.3, -2.4, 0),
+      mk("parasol", 5.3, -2.4, 0),
+      mk("lounger", 10, -0.9, 0),
+      mk("lounger", 11, -0.9, 0),
+      mk("gardenBench", 14, 6, 90),
+      mk("car", 2.6, 13.2, 0),
+      mk("lampPost", 4.5, 11, 0),
+      mk("lampPost", 12, 11, 0),
+      mk("fountain", 9, 14, 0),
     );
   } else if (id === "3bhk") {
     addRect(p, 0, 0, 5.6, 4.6, "Living room", "oak");
@@ -621,6 +709,7 @@ export function sanitizePlan(raw) {
   p.wallH = num(raw.wallH, 2.2, 5, p.wallH);
   p.wallT = num(raw.wallT, 0.05, 0.4, p.wallT);
   p.wallColor = hex(raw.wallColor, p.wallColor);
+  p.wallPaper = Object.hasOwn(WALLPAPERS, raw.wallPaper) ? raw.wallPaper : "";
   p.meta = { project: plain(raw.meta?.project, 60), client: plain(raw.meta?.client, 60) };
   for (const [k, v] of Object.entries(raw.nodes).slice(0, 3000)) {
     if (safeId(k) && v && Number.isFinite(+v.x) && Number.isFinite(+v.y))
@@ -634,6 +723,8 @@ export function sanitizePlan(raw) {
     const wall = { id, a: w.a, b: w.b, t: num(w.t, 0.05, 0.6, p.wallT) };
     if (w.c) wall.c = hex(w.c, undefined);
     if (!wall.c) delete wall.c;
+    if (Object.hasOwn(WALLPAPERS, w.p) || w.p === "none") wall.p = w.p;
+    if (w.h !== undefined) wall.h = num(w.h, 0.03, 6, p.wallH);
     p.walls.push(wall);
   }
   for (const o of (Array.isArray(raw.openings) ? raw.openings : []).slice(0, 2000)) {
@@ -656,7 +747,7 @@ export function sanitizePlan(raw) {
       name: plain(r.name) || "Room",
       nodes: ids,
       floor: FLOORS[r.floor] ? r.floor : "oak",
-      ceiling: r.ceiling === "false" ? "false" : "flat",
+      ceiling: Object.hasOwn(CEILINGS, r.ceiling) ? r.ceiling : "flat",
       type: Object.hasOwn(ROOM_TYPES, r.type) ? r.type : guessType(r.name),
     });
   }
@@ -758,4 +849,47 @@ export function snapItemToWall(p, it) {
   it.y = Math.round((best.A.y + best.uy * keep + ny * off) * 100) / 100;
   it.rot = ((Math.round((Math.atan2(-nx, ny) * 180) / Math.PI) % 360) + 360) % 360;
   return true;
+}
+
+// Adds an outdoor area with a low edge wall. kind: garden (around the house), lawn, pool, patio, deck, driveway.
+export const OUTDOOR_KINDS = {
+  garden: { label: "Garden around the house", name: "Garden", type: "garden", edge: 1.2 },
+  lawn: { label: "Garden plot", name: "Garden", type: "garden", edge: 1.2, size: [14, 10] },
+  pool: { label: "Swimming pool", name: "Pool", type: "pool", edge: 0.12, size: [6, 3] },
+  patio: { label: "Patio / terrace", name: "Patio", type: "patio", edge: 0.08, size: [4.5, 3.5] },
+  deck: { label: "Wooden deck", name: "Deck", type: "deck", edge: 0.08, size: [4, 3] },
+  driveway: { label: "Driveway / parking", name: "Driveway", type: "driveway", edge: 0.05, size: [3.2, 6] },
+};
+export function addOutdoor(p, kind, rect) {
+  const k = OUTDOOR_KINDS[kind];
+  if (!k) return null;
+  const rooms = p.rooms.filter((r) => !isOutdoor(r.type));
+  const pts = rooms.flatMap((r) => r.nodes.map((id) => p.nodes[id]).filter(Boolean));
+  let x, y, w, d;
+  if (rect) ({ x, y, w, d } = rect);
+  else if (kind === "garden" && pts.length) {
+    const x0 = Math.min(...pts.map((q) => q.x)),
+      x1 = Math.max(...pts.map((q) => q.x)),
+      y0 = Math.min(...pts.map((q) => q.y)),
+      y1 = Math.max(...pts.map((q) => q.y));
+    x = x0 - 3;
+    y = y0 - 3;
+    w = x1 - x0 + 6;
+    d = y1 - y0 + 9;
+  } else {
+    [w, d] = k.size || [14, 10];
+    // park it to the right of everything already drawn
+    const all = Object.values(p.nodes);
+    x = all.length ? Math.max(...all.map((q) => q.x)) + 2 : 0;
+    y = all.length ? Math.min(...all.map((q) => q.y)) : 0;
+  }
+  const room = addRect(p, x, y, w, d, k.name, ROOM_TYPES[k.type].floor);
+  room.type = k.type;
+  room.ceiling = "flat";
+  room.nodes.forEach((a, i) => {
+    const b = room.nodes[(i + 1) % room.nodes.length];
+    const wl = p.walls.find((q) => (q.a === a && q.b === b) || (q.a === b && q.b === a));
+    if (wl) wl.h = k.edge;
+  });
+  return room;
 }

@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { CATALOG } from "./catalog.js";
+import { CATALOG, OUTDOOR_FILL, isOutdoor } from "./catalog.js";
 import {
   clone,
   dist,
@@ -198,7 +198,8 @@ const Editor2D = forwardRef(function Editor2D(
     if (bn) return bn;
     const nw = nearestWall(p, pt.x, pt.y, Math.max(tol, 0.1));
     if (nw && nw.d <= Math.max(nw.wall.t / 2, tol * 0.8)) return { kind: "wall", id: nw.wall.id };
-    for (const r of p.rooms) if (pointInPoly(pt, roomPoly(p, r))) return { kind: "room", id: r.id };
+    for (const r of [...p.rooms].sort((a, b) => isOutdoor(a.type) - isOutdoor(b.type)))
+      if (pointInPoly(pt, roomPoly(p, r))) return { kind: "room", id: r.id };
     for (let i = p.items.length - 1; i >= 0; i--) {
       const it = p.items[i];
       if (it.type !== "rug") continue;
@@ -650,24 +651,28 @@ const Editor2D = forwardRef(function Editor2D(
           />
         )}
 
-        {plan.rooms.map((r) => {
-          const pts = roomPoly(plan, r);
-          if (pts.length < 3) return null;
-          return (
-            <g key={r.id}>
-              <polygon
-                points={pts.map((q) => `${q.x},${q.y}`).join(" ")}
-                fill={
-                  del?.id === r.id
-                    ? "rgba(214,69,59,.25)"
-                    : sel?.id === r.id
-                      ? "rgba(200,150,62,.28)"
-                      : "rgba(200,150,62,.12)"
-                }
-              />
-            </g>
-          );
-        })}
+        {[...plan.rooms]
+          .sort((a, b) => isOutdoor(b.type) - isOutdoor(a.type))
+          .map((r) => {
+            const pts = roomPoly(plan, r);
+            if (pts.length < 3) return null;
+            return (
+              <g key={r.id}>
+                <polygon
+                  points={pts.map((q) => `${q.x},${q.y}`).join(" ")}
+                  fill={
+                    del?.id === r.id
+                      ? "rgba(214,69,59,.25)"
+                      : sel?.id === r.id
+                        ? "rgba(200,150,62,.28)"
+                        : isOutdoor(r.type)
+                          ? OUTDOOR_FILL[r.floor] || "rgba(112,160,84,.3)"
+                          : "rgba(200,150,62,.12)"
+                  }
+                />
+              </g>
+            );
+          })}
         {plan.items.map((it) =>
           CATALOG[it.type]?.small ? (
             <SmallMark
@@ -719,14 +724,22 @@ const Editor2D = forwardRef(function Editor2D(
         {plan.rooms.map((r) => {
           const pts = roomPoly(plan, r);
           if (pts.length < 3) return null;
-          const c = polyCentroid(pts),
+          // a garden usually wraps the house, so its label sits in the top-left corner instead of the middle
+          const c =
+              r.type === "garden"
+                ? { x: Math.min(...pts.map((q) => q.x)) + 2.4, y: Math.min(...pts.map((q) => q.y)) + 0.9 }
+                : polyCentroid(pts),
             halo = { paintOrder: "stroke", stroke: "#faf7f1", strokeWidth: 3.5 * px };
+          const rw = Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x)),
+            rh = Math.max(...pts.map((q) => q.y)) - Math.min(...pts.map((q) => q.y)),
+            small = Math.min(rw, rh) / px < 78, // room is drawn smaller than ~78 px: keep the label short
+            tiny = Math.min(rw, rh) / px < 44;
           return (
             <g key={"l" + r.id} pointerEvents="none">
               <text
                 x={c.x}
-                y={c.y - fs * 0.2}
-                fontSize={fs * 1.15}
+                y={c.y - (small ? 0 : fs * 0.2)}
+                fontSize={fs * (tiny ? 0.8 : small ? 1 : 1.15)}
                 textAnchor="middle"
                 fill={INK}
                 fontWeight="700"
@@ -734,9 +747,11 @@ const Editor2D = forwardRef(function Editor2D(
               >
                 {r.name}
               </text>
-              <text x={c.x} y={c.y + fs * 1.3} fontSize={fs} textAnchor="middle" fill="#5f5a52" style={halo}>
-                {fmtArea(roomArea(plan, r), unit)}
-              </text>
+              {!small && (
+                <text x={c.x} y={c.y + fs * 1.3} fontSize={fs} textAnchor="middle" fill="#5f5a52" style={halo}>
+                  {fmtArea(roomArea(plan, r), unit)}
+                </text>
+              )}
             </g>
           );
         })}
