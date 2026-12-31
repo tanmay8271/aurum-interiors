@@ -1,5 +1,7 @@
 import { Router } from "express";
+import multer from "multer";
 import { aiEnabled, enhanceEnquiry, summariseProject } from "./ai.js";
+import { planAiEnabled, readPlanImage } from "./planai.js";
 import { chatReply } from "./chat.js";
 import { readContent } from "./content.js";
 import { handler, limiter } from "./http.js";
@@ -14,7 +16,9 @@ const invalid = (res, error) => res.status(400).json({ status: "invalid", errors
 
 export const router = Router();
 
-router.get("/health", (_req, res) => res.json({ status: "ok", ai: aiEnabled ? "on" : "off" }));
+router.get("/health", (_req, res) =>
+  res.json({ status: "ok", ai: aiEnabled ? "on" : "off", planAi: planAiEnabled ? "on" : "off" }),
+);
 
 router.post(
   "/contact",
@@ -80,5 +84,35 @@ router.post(
     if (!parsed.success || parsed.data.messages.at(-1).role !== "user")
       return res.status(400).json({ status: "invalid" });
     res.json(await chatReply(parsed.data.messages));
+  }),
+);
+
+// Reads a floor-plan picture (names and printed sizes). The picture is only forwarded to the AI provider, never stored.
+const planUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024, files: 1, fields: 2 },
+});
+router.post(
+  "/plan/read",
+  limiter(10, 60),
+  planUpload.single("plan"),
+  handler(async (req, res) => {
+    if (!planAiEnabled) return res.status(503).json({ status: "off" });
+    const f = req.file;
+    const b = f?.buffer;
+    const mime = !b
+      ? ""
+      : b[0] === 0xff && b[1] === 0xd8
+        ? "image/jpeg"
+        : b.subarray(1, 4).toString("latin1") === "PNG"
+          ? "image/png"
+          : "";
+    if (!mime) return res.status(400).json({ status: "invalid" });
+    try {
+      res.json(await readPlanImage(b, mime));
+    } catch (err) {
+      console.error("Plan reading failed:", err.message);
+      res.status(502).json({ status: "failed" });
+    }
   }),
 );

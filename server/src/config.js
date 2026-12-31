@@ -13,6 +13,10 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().default(""),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-5"),
   AI_DAILY_LIMIT: z.coerce.number().int().min(0).max(100000).default(300),
+  GEMINI_API_KEY: z.string().default(""),
+  PLAN_AI_PROVIDER: z.enum(["", "gemini", "anthropic"]).default(""),
+  PLAN_AI_MODEL: z.string().default(""),
+  PLAN_AI_DAILY_LIMIT: z.coerce.number().int().min(0).max(100000).default(0),
   STORAGE_DIR: z.string().default(""),
 });
 
@@ -53,6 +57,12 @@ export const config = {
   anthropicKey: env.ANTHROPIC_API_KEY,
   model: env.ANTHROPIC_MODEL,
   aiDailyLimit: env.AI_DAILY_LIMIT,
+  planAi: {
+    provider: env.PLAN_AI_PROVIDER || (env.GEMINI_API_KEY ? "gemini" : env.ANTHROPIC_API_KEY ? "anthropic" : ""),
+    geminiKey: env.GEMINI_API_KEY,
+    model: env.PLAN_AI_MODEL,
+    dailyLimit: env.PLAN_AI_DAILY_LIMIT,
+  },
   contentDir: path.join(root, "content"),
   storageDir: env.STORAGE_DIR ? path.resolve(env.STORAGE_DIR) : path.join(root, "storage"),
 };

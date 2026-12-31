@@ -54,7 +54,7 @@ export const parseSize = (text) => {
   return f ? [f.w, f.d] : null;
 };
 
-export async function readPlanLabels(img, wallPx = 0) {
+export async function readPlanLabels(img, wallPx = 0, given = null) {
   const { createWorker } = await import("tesseract.js");
   const base = import.meta.env.BASE_URL || "/";
   // small print needs enlarging first
@@ -168,43 +168,67 @@ export async function readPlanLabels(img, wallPx = 0) {
     }
     return { w: (x1 - x0 + 1 + 2 * R) * S, h: (y1 - y0 + 1 + 2 * R) * S };
   };
-  const worker = await createWorker("eng", 1, {
-    workerPath: base + "ocr/worker.min.js",
-    corePath: base + "ocr",
-    langPath: base + "ocr",
-    gzip: false,
-    workerBlobURL: false,
-  });
-  let lines = [];
-  try {
-    const { data } = await worker.recognize(c, {}, { blocks: true });
-    for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) lines.push(l);
-  } finally {
-    await worker.terminate();
-  }
-  lines = lines
-    .map((l) => ({
-      text: (l.text || "").trim(),
-      x0: l.bbox.x0,
-      y0: l.bbox.y0,
-      x1: l.bbox.x1,
-      y1: l.bbox.y1,
-      words: (l.words || []).map((w) => ({ text: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 })),
-    }))
-    .filter((l) => l.text);
-  const labels = [];
-  for (const l of lines)
-    for (const f of findSizes(l.text))
-      labels.push({
-        ...f,
-        cx: l.x0 + (f.at / Math.max(l.text.length, 1)) * (l.x1 - l.x0),
-        y0: l.y0,
-        y1: l.y1,
-        h: l.y1 - l.y0,
-      });
-  const words = lines
-    .flatMap((l) => l.words)
-    .filter((w) => /^[A-Z]{3,}$/.test(w.text) && !/^(floor|up|dn|down)$/i.test(w.text));
+  const ocrLabels = async () => {
+    const worker = await createWorker("eng", 1, {
+      workerPath: base + "ocr/worker.min.js",
+      corePath: base + "ocr",
+      langPath: base + "ocr",
+      gzip: false,
+      workerBlobURL: false,
+    });
+    let lines = [];
+    try {
+      const { data } = await worker.recognize(c, {}, { blocks: true });
+      for (const b of data.blocks || [])
+        for (const p of b.paragraphs || []) for (const l of p.lines || []) lines.push(l);
+    } finally {
+      await worker.terminate();
+    }
+    lines = lines
+      .map((l) => ({
+        text: (l.text || "").trim(),
+        x0: l.bbox.x0,
+        y0: l.bbox.y0,
+        x1: l.bbox.x1,
+        y1: l.bbox.y1,
+        words: (l.words || []).map((w) => ({
+          text: w.text,
+          x0: w.bbox.x0,
+          y0: w.bbox.y0,
+          x1: w.bbox.x1,
+          y1: w.bbox.y1,
+        })),
+      }))
+      .filter((l) => l.text);
+    const labels = [];
+    for (const l of lines)
+      for (const f of findSizes(l.text))
+        labels.push({
+          ...f,
+          cx: l.x0 + (f.at / Math.max(l.text.length, 1)) * (l.x1 - l.x0),
+          y0: l.y0,
+          y1: l.y1,
+          h: l.y1 - l.y0,
+        });
+    const words = lines
+      .flatMap((l) => l.words)
+      .filter((w) => /^[A-Z]{3,}$/.test(w.text) && !/^(floor|up|dn|down)$/i.test(w.text));
+    return { labels, words };
+  };
+  const { labels, words } = given
+    ? {
+        labels: given.map((r) => ({
+          name: r.name,
+          w: r.w,
+          d: r.d,
+          cx: r.x * c.width,
+          y0: r.y * c.height - 8,
+          y1: r.y * c.height + 8,
+          h: 16,
+        })),
+        words: [],
+      }
+    : await ocrLabels();
   const labelsOut = labels.map((lab) => {
     // room name = capital words just above the size that are closer to this size than to any other
     const mine = words
@@ -236,7 +260,7 @@ export async function readPlanLabels(img, wallPx = 0) {
     votes.sort((p, q) => p - q);
     const mpp = votes.length ? votes[Math.floor(votes.length / 2)] : null;
     return {
-      name: mine.map((w) => w.text).join(" "),
+      name: lab.name != null ? lab.name : mine.map((w) => w.text).join(" "),
       w: lab.w,
       d: lab.d,
       cx: lab.cx / k,

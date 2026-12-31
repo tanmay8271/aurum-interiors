@@ -28,7 +28,24 @@ async function request(path, options = {}) {
   return data;
 }
 
+// Shrinks the picture so the upload stays small, then asks the server (and its AI provider) to read it.
+async function readPlanPicture(img) {
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k);
+  c.height = Math.round(img.naturalHeight * k);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+  const fd = new FormData();
+  fd.append("plan", blob, "plan.jpg");
+  return request("/api/plan/read", { method: "POST", body: fd });
+}
+
 export const api = {
+  readPlan: readPlanPicture,
   // Free hosting sleeps when idle; this quietly wakes it up when the site loads.
   wake: () => fetch(BASE + "/api/health").catch(() => {}),
   // resolves to the health JSON, or null when the server cannot be reached

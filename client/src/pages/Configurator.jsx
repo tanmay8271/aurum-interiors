@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Editor2D from "../configurator/Editor2D.jsx";
 import Viewer3D from "../configurator/Viewer3D.jsx";
 import { autoTrace, autoTraceScaled } from "../configurator/autotrace.js";
+import { api } from "../api.js";
 import { readPlanLabels } from "../configurator/ocr.js";
 import { setHandoff } from "../configurator/handoff.js";
 import { CATALOG, TINT_SWATCHES } from "../configurator/catalog.js";
@@ -561,7 +562,18 @@ export default function Configurator() {
     setNote("Reading the measurements and room names printed on your plan... this takes a few seconds.");
     try {
       const wallPx = u.wallT && u.mpp ? u.wallT / u.mpp : 0;
-      const { labels, mpp: realMpp, votes } = await readPlanLabels(imgEl, wallPx);
+      // a vision model (when the server has one switched on) reads names and sizes; otherwise the built-in reader does
+      let given = null;
+      try {
+        const h = await api.health();
+        if (h?.planAi === "on") {
+          const r = await api.readPlan(imgEl);
+          given = (r.rooms || []).filter((x) => x.w && x.d);
+        }
+      } catch {
+        /* fall back to the built-in reader */
+      }
+      const { labels, mpp: realMpp, votes } = await readPlanLabels(imgEl, wallPx, given && given.length ? given : null);
       if (!labels.length) {
         setNote(
           "No printed room sizes were found, so the size is still a guess. Type the real width of the house to fix it.",
