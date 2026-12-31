@@ -66,30 +66,107 @@ export async function readPlanLabels(img, wallPx = 0) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0, c.width, c.height);
-  const lum = new Uint8Array(c.width * c.height);
+  // coarse wall mask: thick dark blocks only (text and thin door arcs drop out), then grown so door gaps close
+  const S = 3,
+    gw = Math.ceil(c.width / S),
+    gh = Math.ceil(c.height / S);
+  const wallCells = new Uint8Array(gw * gh);
   {
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    for (let i = 0; i < lum.length; i++) lum[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    const need = Math.max(4, Math.round(0.8 * S * S));
+    for (let gy = 0; gy < gh; gy++)
+      for (let gx = 0; gx < gw; gx++) {
+        let n = 0;
+        for (let yy = gy * S; yy < Math.min(c.height, gy * S + S); yy++)
+          for (let xx = gx * S; xx < Math.min(c.width, gx * S + S); xx++) {
+            const i = (yy * c.width + xx) * 4;
+            if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150) n++;
+          }
+        wallCells[gy * gw + gx] = n >= need ? 1 : 0;
+      }
   }
-  const minRun = Math.max(4, 0.55 * wallPx * k);
-  // distance from a point to the first wall (a long dark run) in one direction, or null when none is found
-  const ray = (x, y, dx, dy) => {
-    let run = 0,
-      gap = 0,
-      first = -1;
-    const maxL = Math.max(c.width, c.height) * 0.7;
-    for (let i = 1; i < maxL; i++) {
-      const px = Math.round(x + dx * i),
-        py = Math.round(y + dy * i);
-      if (px < 0 || py < 0 || px >= c.width || py >= c.height) return null;
-      if (lum[py * c.width + px] < 150) {
-        if (run === 0) first = i;
-        run++;
-        gap = 0;
-        if (run >= minRun) return first;
-      } else if (++gap > 2) run = 0;
+  const Rs = [2.2, 3, 3.8].map((m) => Math.max(2, Math.round(((wallPx > 0 ? wallPx * m : 40) * k) / S)));
+  let R = Rs[0]; // gaps up to about 2R cells (a doorway) are closed
+  const grow = (src) => {
+    const tmp = new Uint8Array(gw * gh),
+      out = new Uint8Array(gw * gh);
+    for (let y = 0; y < gh; y++) {
+      let last = -1e9;
+      const next = new Int32Array(gw);
+      let nx = 1e9;
+      for (let x = gw - 1; x >= 0; x--) {
+        if (src[y * gw + x]) nx = x;
+        next[x] = nx;
+      }
+      for (let x = 0; x < gw; x++) {
+        if (src[y * gw + x]) last = x;
+        tmp[y * gw + x] = x - last <= R || next[x] - x <= R ? 1 : 0;
+      }
     }
-    return null;
+    for (let x = 0; x < gw; x++) {
+      let last = -1e9;
+      const next = new Int32Array(gh);
+      let ny = 1e9;
+      for (let y = gh - 1; y >= 0; y--) {
+        if (tmp[y * gw + x]) ny = y;
+        next[y] = ny;
+      }
+      for (let y = 0; y < gh; y++) {
+        if (tmp[y * gw + x]) last = y;
+        out[y * gw + x] = y - last <= R || next[y] - y <= R ? 1 : 0;
+      }
+    }
+    return out;
+  };
+  const blockedSets = Rs.map((r) => {
+    R = r;
+    return { r, b: grow(wallCells) };
+  });
+  let blocked = blockedSets[0].b;
+  // size in picture pixels of the room around a label: flood the free space, then add back the grown margin
+  const roomPx = (lab) => {
+    let sx = Math.round(lab.cx / S),
+      sy = Math.round((lab.y0 + lab.y1) / 2 / S);
+    sx = Math.min(gw - 1, Math.max(0, sx));
+    sy = Math.min(gh - 1, Math.max(0, sy));
+    let start = -1;
+    for (let rr = 0; rr <= 8 && start < 0; rr++)
+      for (let dy = -rr; dy <= rr && start < 0; dy++)
+        for (let dx = -rr; dx <= rr; dx++) {
+          const x = sx + dx,
+            y = sy + dy;
+          if (x >= 0 && y >= 0 && x < gw && y < gh && !blocked[y * gw + x]) {
+            start = y * gw + x;
+            break;
+          }
+        }
+    if (start < 0) return null;
+    const seen = new Uint8Array(gw * gh),
+      stack = [start];
+    seen[start] = 1;
+    let x0 = gw,
+      x1 = 0,
+      y0 = gh,
+      y1 = 0,
+      count = 0;
+    while (stack.length) {
+      const p = stack.pop(),
+        x = p % gw,
+        y = (p / gw) | 0;
+      count++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (count > gw * gh * 0.5) return null; // leaked into the whole plan
+      [p - 1, p + 1, p - gw, p + gw].forEach((q, i) => {
+        if (q < 0 || q >= gw * gh || seen[q] || blocked[q]) return;
+        if ((i === 0 && x === 0) || (i === 1 && x === gw - 1)) return;
+        seen[q] = 1;
+        stack.push(q);
+      });
+    }
+    return { w: (x1 - x0 + 1 + 2 * R) * S, h: (y1 - y0 + 1 + 2 * R) * S };
   };
   const worker = await createWorker("eng", 1, {
     workerPath: base + "ocr/worker.min.js",
@@ -127,21 +204,7 @@ export async function readPlanLabels(img, wallPx = 0) {
       });
   const words = lines
     .flatMap((l) => l.words)
-    .filter((w) => /^[A-Za-z]{3,}$/.test(w.text) && !/^(floor|up|dn|down)$/i.test(w.text));
-  // room size in picture pixels, measured from the label out to the walls on all four sides
-  const roomPx = (lab) => {
-    const cy = (lab.y0 + lab.y1) / 2,
-      med = (a) => {
-        const v = a.filter((x) => x != null).sort((p, q) => p - q);
-        return v.length ? v[Math.floor(v.length / 2)] : null;
-      };
-    const offs = [-0.9, 0, 0.9].map((f) => f * lab.h);
-    const L = med(offs.map((o) => ray(lab.cx, cy + o, -1, 0))),
-      R = med(offs.map((o) => ray(lab.cx, cy + o, 1, 0))),
-      U = med(offs.map((o) => ray(lab.cx + o * 2, cy, 0, -1))),
-      D = med(offs.map((o) => ray(lab.cx + o * 2, cy, 0, 1)));
-    return L && R && U && D ? { w: L + R, h: U + D } : null;
-  };
+    .filter((w) => /^[A-Z]{3,}$/.test(w.text) && !/^(floor|up|dn|down)$/i.test(w.text));
   const labelsOut = labels.map((lab) => {
     // room name = capital words just above the size that are closer to this size than to any other
     const mine = words
@@ -153,15 +216,25 @@ export async function readPlanLabels(img, wallPx = 0) {
       })
       .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
     // metres per original-picture pixel implied by this room (printed interior size vs measured)
-    let mpp = null;
-    const px = wallPx > 0 ? roomPx(lab) : null;
-    if (px) {
-      const a = [lab.w / px.w, lab.d / px.h],
-        b = [lab.d / px.w, lab.w / px.h];
-      const spread = (v) => Math.abs(Math.log(v[0] / v[1]));
-      const best = spread(a) <= spread(b) ? a : b;
-      if (spread(best) < 0.3) mpp = Math.sqrt(best[0] * best[1]) * k;
-    }
+    const votes = [];
+    let px = null;
+    if (wallPx > 0)
+      blockedSets.forEach((bs) => {
+        R = bs.r;
+        blocked = bs.b;
+        const q = roomPx(lab);
+        if (!q) return;
+        const a = [lab.w / q.w, lab.d / q.h],
+          b = [lab.d / q.w, lab.w / q.h];
+        const spread = (v) => Math.abs(Math.log(v[0] / v[1]));
+        const best = spread(a) <= spread(b) ? a : b;
+        if (spread(best) < 0.3) {
+          votes.push(Math.sqrt(best[0] * best[1]) * k);
+          px = q;
+        }
+      });
+    votes.sort((p, q) => p - q);
+    const mpp = votes.length ? votes[Math.floor(votes.length / 2)] : null;
     return {
       name: mine.map((w) => w.text).join(" "),
       w: lab.w,
@@ -169,11 +242,16 @@ export async function readPlanLabels(img, wallPx = 0) {
       cx: lab.cx / k,
       cy: (lab.y0 + lab.y1) / 2 / k,
       mpp,
+      px: px && { w: px.w / k, h: px.h / k },
     };
   });
   const ms = labelsOut
     .map((l) => l.mpp)
     .filter(Boolean)
     .sort((p, q) => p - q);
-  return { labels: labelsOut, mpp: ms.length ? ms[Math.floor(ms.length / 2)] : null, votes: ms.length };
+  return {
+    labels: labelsOut,
+    mpp: ms.length ? (ms[Math.floor((ms.length - 1) / 2)] + ms[Math.floor(ms.length / 2)]) / 2 : null,
+    votes: ms.length,
+  };
 }

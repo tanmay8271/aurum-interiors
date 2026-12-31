@@ -568,36 +568,47 @@ export default function Configurator() {
         );
         return;
       }
-      const p0 = planRef.current;
-      const rows = [];
-      p0.rooms.forEach((r) => {
-        const poly = roomPoly(p0, r);
-        const lab = labels.find((l) => pointInPoly({ x: u.x + l.cx * u.mpp, y: u.y + l.cy * u.mpp }, poly));
-        if (!lab) return;
-        rows.push({ id: r.id, name: lab.name });
-      });
       let msg = `Read ${labels.length} room size${labels.length === 1 ? "" : "s"} from the plan.`;
+      let namedCount = 0;
+      const spot = (l) => ({ x: u.x + l.cx * u.mpp, y: u.y + l.cy * u.mpp });
+      edit((p) => {
+        const covered = (q) => labels.filter((l) => q.rooms.some((r) => pointInPoly(spot(l), roomPoly(q, r)))).length;
+        // a printed size with no room around it means a wall gap stayed open: try closing larger gaps
+        if (covered(p) < labels.length) {
+          const t = JSON.parse(JSON.stringify(p));
+          closeGaps(t, 2.6);
+          detectRooms(t);
+          if (covered(t) > covered(p)) {
+            p.nodes = t.nodes;
+            p.walls = t.walls;
+            p.rooms = t.rooms;
+            p.openings = t.openings;
+          }
+        }
+        labels.forEach((lab) => {
+          if (!lab.name) return;
+          const room = p.rooms.find((r) => pointInPoly(spot(lab), roomPoly(p, r)));
+          if (!room) return;
+          const nm = lab.name
+            .replace(/[^A-Za-z ]/g, " ")
+            .trim()
+            .toLowerCase()
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+          if (!nm) return;
+          room.name = nm.slice(0, 30);
+          room.type = guessType(nm);
+          const tp = ROOM_TYPES[room.type];
+          if (tp && room.type !== "other") room.floor = tp.floor;
+          namedCount++;
+        });
+      });
+      if (namedCount) msg += ` Named ${namedCount} room${namedCount === 1 ? "" : "s"}.`;
       if (realMpp && votes) {
         // the plan was traced at u.mpp metres per pixel; the printed sizes say it is really realMpp
         const k = realMpp / u.mpp;
         if (k > 0.2 && k < 5) rescalePlan(k);
         msg += ` Scale set from ${votes} measured room${votes === 1 ? "" : "s"}.`;
       } else msg += " They could not be matched to the drawing, so the size is still a guess.";
-      const named = rows.filter((r) => r.name);
-      if (named.length) {
-        edit((p) => {
-          named.forEach((r) => {
-            const room = p.rooms.find((x) => x.id === r.id);
-            if (!room) return;
-            const nm = r.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-            room.name = nm.slice(0, 30);
-            room.type = guessType(nm);
-            const t = ROOM_TYPES[room.type];
-            if (t && room.type !== "other") room.floor = t.floor;
-          });
-        });
-        msg += ` Named ${named.length} room${named.length === 1 ? "" : "s"}.`;
-      }
       setTimeout(() => {
         ed.current?.fit();
         v3.current?.resetView();
