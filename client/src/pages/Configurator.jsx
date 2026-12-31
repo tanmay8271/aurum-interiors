@@ -685,6 +685,7 @@ export default function Configurator() {
         setBusy(false);
         return;
       }
+      const guess = !!auto || !u.calibrated; // no real distance was given, so the size is only a guess
       let rooms = 0;
       edit((p) => {
         walls.forEach((w) => {
@@ -699,12 +700,12 @@ export default function Configurator() {
         rooms = detectRooms(p);
         openings.forEach((o) => openAt(p, under.x + o.x, under.y + o.y, o.kind, o.w));
       });
-      setUnder((cur) => ({ ...(cur || under), mpp: under.mpp, opacity: 0.35, calibrated: !auto, estimated: !!auto }));
+      setUnder((cur) => ({ ...(cur || under), mpp: under.mpp, opacity: 0.35, calibrated: !guess, estimated: guess }));
       setLayout((l) => (l === "plan" ? "split" : l));
       setTool("select");
       setNote(
         `Found ${rooms} room${rooms === 1 ? "" : "s"}, ${openings.filter((o) => o.kind === "door").length} doors and ${openings.filter((o) => o.kind === "window").length} windows.` +
-          (auto
+          (guess
             ? " The size is a guess from the wall thickness: type the real width of the house under Floor plan image to correct it. "
             : " ") +
           "Check the result against the image and fix anything that is off.",
@@ -1608,7 +1609,8 @@ export default function Configurator() {
                       )}
                       <ol className="steps">
                         <li className={under.calibrated ? "done" : "now"}>
-                          Set the scale (click two points, enter the real distance)
+                          Set the scale if you know a real distance (click two points). Optional: you can fix the size
+                          afterwards
                         </li>
                         <li className={plan.walls.length ? "done" : under.calibrated ? "now" : ""}>
                           Find or trace the walls (Auto-detect, or the Wall tool)
@@ -1628,7 +1630,7 @@ export default function Configurator() {
                         >
                           1. Set scale
                         </button>
-                        <button type="button" onClick={runTrace} disabled={busy || !under.calibrated}>
+                        <button type="button" onClick={runTrace} disabled={busy}>
                           2. Auto-detect walls (beta)
                         </button>
                       </div>
