@@ -66,6 +66,38 @@ export const CEILINGS = {
   grid: { label: "Coffered grid", note: "Beams in a grid" },
   baton: { label: "Wooden baton", note: "Timber slats over a warm glow" },
 };
+export const DEFAULT_EXTERIOR = { storeys: 1, roof: "auto", roofColor: "#4b4f58", accent: "auto", balcony: false };
+export const ROOFS = {
+  auto: "Automatic (from plan)",
+  none: "No roof",
+  hip: "Hip roof",
+  gable: "Gable roof",
+  flat: "Flat roof with parapet",
+};
+export const ACCENTS = {
+  auto: "Automatic",
+  none: "Plain paint",
+  timber: "Timber cladding",
+  brick: "Brick",
+  stone: "Stone",
+};
+// What the exterior really is for this plan. "Automatic" gives a plot with a garden a pitched roof and a
+// timber-and-stone look, and leaves a plain flat or apartment plan open so the rooms stay visible.
+export function resolveExterior(p) {
+  const e = { ...DEFAULT_EXTERIOR, ...(p.exterior || {}) };
+  const villa = (p.rooms || []).some((r) => r.type === "garden");
+  if (e.roof === "auto") e.roof = villa || e.storeys > 1 ? "hip" : "none";
+  if (e.accent === "auto") e.accent = villa || e.storeys > 1 ? "timber" : "none";
+  return e;
+}
+export const ROOF_COLOURS = [
+  ["#4b4f58", "Slate grey"],
+  ["#7a3e2c", "Terracotta"],
+  ["#2f3a34", "Dark green"],
+  ["#8a7f72", "Warm grey"],
+  ["#3a2f2a", "Chocolate"],
+];
+
 export const ceilingIsFalse = (c) => !!c && c !== "flat";
 export const WALL_COLOURS = [
   ["#efe9dd", "Warm white"],
@@ -84,6 +116,7 @@ export function emptyPlan() {
     wallT: 0.115,
     wallColor: "#efe9dd",
     wallPaper: "",
+    exterior: { ...DEFAULT_EXTERIOR },
     meta: { project: "", client: "" },
     nodes: {},
     walls: [],
@@ -540,12 +573,17 @@ export function summary(p) {
     p.meta?.project || p.meta?.client
       ? `Project: ${[p.meta.project, p.meta.client].filter(Boolean).join(" for ")}.\n`
       : "";
+  const rx = resolveExterior(p);
   return {
     totalM2: total,
     totalSqft: Math.round(total * 10.7639),
     text:
       head +
-      `Layout from the Aurum design studio.\nTotal floor area: ${total.toFixed(1)} m2 (${Math.round(total * 10.7639)} sq ft). Wall height ${p.wallH} m.\n` +
+      `Layout from the Aurum design studio.` +
+      (rx.storeys > 1 || rx.roof !== "none"
+        ? `\nHouse exterior: ${rx.storeys} storey${rx.storeys > 1 ? "s" : ""}, ${ROOFS[rx.roof].toLowerCase()}, ${ACCENTS[rx.accent].toLowerCase()} accent${rx.balcony ? ", front balcony with porch columns" : ""}.`
+        : "") +
+      `\nTotal floor area: ${total.toFixed(1)} m2 (${Math.round(total * 10.7639)} sq ft). Wall height ${p.wallH} m.\n` +
       (p.wallPaper
         ? `Wall finish: ${WALLPAPERS[p.wallPaper].label} wallpaper in colour ${p.wallColor}.\n`
         : `Wall paint colour: ${p.wallColor}.\n`) +
@@ -618,6 +656,7 @@ export function preset(id) {
     openAt(p, 10.2, 9, "window", 1.2);
     openAt(p, 4, 7, "door", 0.9);
     openAt(p, 8.5, 7, "door", 0.9);
+    p.exterior = { storeys: 2, roof: "hip", roofColor: "#4b4f58", accent: "timber", balcony: true };
     addOutdoor(p, "garden", { x: -4, y: -6.5, w: 20, d: 23.5 });
     addOutdoor(p, "patio", { x: 3, y: -4.2, w: 4.6, d: 3.6 });
     addOutdoor(p, "pool", { x: 9, y: -4.8, w: 6, d: 3.2 });
@@ -710,6 +749,16 @@ export function sanitizePlan(raw) {
   p.wallT = num(raw.wallT, 0.05, 0.4, p.wallT);
   p.wallColor = hex(raw.wallColor, p.wallColor);
   p.wallPaper = Object.hasOwn(WALLPAPERS, raw.wallPaper) ? raw.wallPaper : "";
+  {
+    const e = raw.exterior || {};
+    p.exterior = {
+      storeys: Math.round(num(e.storeys, 1, 3, 1)),
+      roof: Object.hasOwn(ROOFS, e.roof) ? e.roof : "auto",
+      roofColor: hex(e.roofColor, DEFAULT_EXTERIOR.roofColor),
+      accent: Object.hasOwn(ACCENTS, e.accent) ? e.accent : "none",
+      balcony: !!e.balcony,
+    };
+  }
   p.meta = { project: plain(raw.meta?.project, 60), client: plain(raw.meta?.client, 60) };
   for (const [k, v] of Object.entries(raw.nodes).slice(0, 3000)) {
     if (safeId(k) && v && Number.isFinite(+v.x) && Number.isFinite(+v.y))
@@ -892,4 +941,43 @@ export function addOutdoor(p, kind, rect) {
     if (wl) wl.h = k.edge;
   });
   return room;
+}
+
+// Joins loose wall ends to the nearest wall end or wall within maxGap metres, so traced walls form closed rooms.
+export function closeGaps(p, maxGap = 0.9) {
+  for (let pass = 0; pass < 3; pass++) {
+    const deg = {};
+    p.walls.forEach((w) => {
+      deg[w.a] = (deg[w.a] || 0) + 1;
+      deg[w.b] = (deg[w.b] || 0) + 1;
+    });
+    let changed = false;
+    for (const id of Object.keys(deg).filter((k) => deg[k] === 1)) {
+      const n = p.nodes[id];
+      if (!n) continue;
+      const mine = p.walls.find((w) => w.a === id || w.b === id);
+      const nb = mine.a === id ? mine.b : mine.a;
+      let best = null;
+      for (const [oid, o] of Object.entries(p.nodes)) {
+        if (oid === id || oid === nb || !deg[oid]) continue;
+        const d = Math.hypot(o.x - n.x, o.y - n.y);
+        if (d <= maxGap && (!best || d < best.d)) best = { d, node: oid };
+      }
+      const hit = nearestWall(p, n.x, n.y, best ? Math.min(best.d, maxGap) : maxGap);
+      if (
+        hit &&
+        hit.wall.id !== mine.id &&
+        hit.wall.a !== id &&
+        hit.wall.b !== id &&
+        (!best || hit.d < best.d - 0.05)
+      ) {
+        best = { d: hit.d, point: { x: hit.x, y: hit.y } };
+      }
+      if (!best) continue;
+      const target = best.node || addNode(p, best.point.x, best.point.y, 0.02);
+      if (addWall(p, id, target)) changed = true;
+    }
+    normalize(p);
+    if (!changed) break;
+  }
 }

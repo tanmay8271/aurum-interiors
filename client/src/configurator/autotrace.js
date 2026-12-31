@@ -183,3 +183,29 @@ export function autoTrace(img, mpp) {
   );
   return { walls, openings };
 }
+
+// One-step version: guesses the scale from the wall thickness (typical walls are about 20 cm), then traces again at that scale.
+// Returns { walls, openings, mpp, estimated }. The caller should let the person correct the scale by typing the real width.
+export function autoTraceScaled(img, mpp0) {
+  const first = autoTrace(img, mpp0);
+  if (!first.walls.length) return { ...first, mpp: mpp0, estimated: false };
+  const ws = first.walls
+    .map((w) => ({ t: w.t, L: Math.hypot(w.a.x - w.b.x, w.a.y - w.b.y) }))
+    .sort((a, b) => a.t - b.t);
+  const total = ws.reduce((s, w) => s + w.L, 0);
+  let acc = 0,
+    tmed = ws[ws.length - 1].t;
+  for (const w of ws) {
+    acc += w.L;
+    if (acc >= total / 2) {
+      tmed = w.t;
+      break;
+    }
+  }
+  const k = Math.min(4, Math.max(0.25, 0.2 / Math.max(tmed, 0.02)));
+  if (Math.abs(k - 1) < 0.12) return { ...first, mpp: mpp0, estimated: true, wallT: tmed };
+  const mpp1 = mpp0 * k;
+  const second = autoTrace(img, mpp1);
+  if (second.walls.length >= first.walls.length * 0.5) return { ...second, mpp: mpp1, estimated: true, wallT: 0.2 };
+  return { ...first, mpp: mpp0, estimated: true, wallT: tmed };
+}

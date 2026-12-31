@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { CATALOG } from "./catalog.js";
+import { grainTexture } from "./textures.js";
 
 // Low-poly furniture built from boxes. Local origin = centre of the footprint on the floor.
 // The "front" of every piece faces local +z; rotation turns it in the plan.
@@ -9,10 +11,20 @@ function shade(hex, l) {
 export function buildItem(it, wallH = 2.7) {
   const g = new THREE.Group();
   const { w, d, h } = it;
-  const mat = (c, rough = 0.7) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
+  const tint = CATALOG[it.type]?.tint;
+  const grain = tint === "wood" || tint === "fabric" ? grainTexture(tint) : null;
+  const mat = (c, rough = 0.7) =>
+    new THREE.MeshStandardMaterial(
+      grain ? { color: c, roughness: tint === "fabric" ? 0.95 : rough, map: grain } : { color: c, roughness: rough },
+    );
   const box = (bw, bh, bd, c, x, y, z, rough) => {
+    const X = Math.max(bw, 0.005),
+      Y = Math.max(bh, 0.005),
+      Z = Math.max(bd, 0.005);
+    // softly rounded edges read as real furniture instead of hard cubes
+    const rad = Math.min(0.035, Math.min(X, Y, Z) / 2.4);
     const m = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.max(bw, 0.005), Math.max(bh, 0.005), Math.max(bd, 0.005)),
+      rad > 0.004 ? new RoundedBoxGeometry(X, Y, Z, 2, rad) : new THREE.BoxGeometry(X, Y, Z),
       mat(c, rough),
     );
     m.position.set(x, y, z);

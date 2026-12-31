@@ -1,5 +1,18 @@
 import { useMemo, useState } from "react";
-import { CEILINGS, FLOORS, OUTDOOR_KINDS, WALLPAPERS, WALL_COLOURS, addOutdoor, normalize } from "./plan.js";
+import {
+  ACCENTS,
+  CEILINGS,
+  DEFAULT_EXTERIOR,
+  FLOORS,
+  OUTDOOR_KINDS,
+  ROOFS,
+  resolveExterior,
+  ROOF_COLOURS,
+  WALLPAPERS,
+  WALL_COLOURS,
+  addOutdoor,
+  normalize,
+} from "./plan.js";
 import { ROOM_TYPES, isOutdoor } from "./catalog.js";
 import { LOOKS } from "./studio.js";
 import { floorThumb, paperThumb } from "./textures.js";
@@ -292,6 +305,80 @@ export default function StylePanel({ plan, edit, applyLook, note }) {
               )}
             </>
           )}
+        </div>
+      </details>
+
+      <details className="card">
+        <summary>House exterior: storeys, roof, balcony</summary>
+        <div className="fields">
+          <p className="muted">
+            Builds the outside of the house from your plan: extra floors, a roof, a front balcony with porch columns and
+            a cladding accent. Use the "Roof &amp; upper floor" button over the 3D view to look inside.
+          </p>
+          {(() => {
+            const ex = { ...DEFAULT_EXTERIOR, ...(plan.exterior || {}) };
+            const rx = resolveExterior(plan);
+            const set = (patch) => edit((p) => (p.exterior = { ...DEFAULT_EXTERIOR, ...(p.exterior || {}), ...patch }));
+            return (
+              <>
+                <p className="grp">Floors</p>
+                <span className="seg" role="group" aria-label="Number of floors">
+                  {[1, 2, 3].map((n) => (
+                    <button key={n} type="button" aria-pressed={ex.storeys === n} onClick={() => set({ storeys: n })}>
+                      {n === 1 ? "Ground only" : n === 2 ? "Ground + 1" : "Ground + 2"}
+                    </button>
+                  ))}
+                </span>
+                <p className="grp">Roof</p>
+                <div className="finish-grid">
+                  {Object.entries(ROOFS).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className="finish"
+                      aria-pressed={ex.roof === k}
+                      onClick={() => set({ roof: k })}
+                    >
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+                {(rx.roof === "hip" || rx.roof === "gable") && (
+                  <div className="swatches-lg" role="group" aria-label="Roof colour">
+                    {ROOF_COLOURS.map(([c, name]) => (
+                      <button
+                        key={c}
+                        type="button"
+                        title={name}
+                        aria-label={name}
+                        aria-pressed={ex.roofColor === c}
+                        style={{ background: c }}
+                        onClick={() => set({ roofColor: c })}
+                      />
+                    ))}
+                  </div>
+                )}
+                <p className="grp">Front accent</p>
+                <div className="finish-grid">
+                  {Object.entries(ACCENTS).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className="finish"
+                      aria-pressed={ex.accent === k}
+                      onClick={() => set({ accent: k })}
+                    >
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+                <label className="chk">
+                  <input type="checkbox" checked={ex.balcony} onChange={(e) => set({ balcony: e.target.checked })} />{" "}
+                  Front balcony (or porch) with columns
+                </label>
+              </>
+            );
+          })()}
         </div>
       </details>
 

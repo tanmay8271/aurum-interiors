@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { isOutdoor } from "./catalog.js";
+import { buildSite, gateGap, siteInfo } from "./site.js";
+import { buildShell } from "./exterior.js";
 import { floorTexture, floorRough, wallpaperTexture, wallpaperScaleM } from "./textures.js";
 import { buildItem } from "./furniture.js";
 import { CATALOG } from "./catalog.js";
@@ -125,13 +127,17 @@ function buildWorld(plan) {
   const trim = new THREE.MeshStandardMaterial({ color: "#f7f5f0", roughness: 0.6 });
   const wood = new THREE.MeshStandardMaterial({ color: "#a47a52", roughness: 0.6 });
   const glass = new THREE.MeshStandardMaterial({
-    color: "#9cc7de",
-    roughness: 0.1,
+    color: "#a9cfe0",
+    roughness: 0.04,
+    metalness: 0.55,
+    envMapIntensity: 1.8,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.34,
     depthWrite: false,
   });
+  const frameM = new THREE.MeshStandardMaterial({ color: "#33363a", roughness: 0.4, metalness: 0.55 });
 
+  const siteI = siteInfo(plan);
   plan.walls.forEach((w, idx) => {
     const A = plan.nodes[w.a],
       B = plan.nodes[w.b];
@@ -162,6 +168,12 @@ function buildWorld(plan) {
       root.add(m);
     };
     const ops = openingsOf(plan, w.id);
+    const gap = gateGap(plan, w, siteI);
+    if (gap) {
+      gap.h = hh;
+      ops.push(gap);
+      ops.sort((p, q) => p.pos - q.pos);
+    }
     let cur = 0;
     let colCur = 0;
     ops.forEach((o) => {
@@ -171,6 +183,11 @@ function buildWorld(plan) {
       if (o.sill > 0.01) solid(s0, s1, 0, o.sill);
       if (o.sill + o.h < hh - 0.01) solid(s0, s1, o.sill + o.h, hh);
       cur = s1;
+      if (o.kind === "gap") {
+        if (s0 > colCur) segs.push([w, colCur, s0]);
+        colCur = s1;
+        return;
+      }
       if (o.kind === "door") {
         if (s0 > colCur) segs.push([w, colCur, s0]);
         colCur = s1;
@@ -185,18 +202,29 @@ function buildWorld(plan) {
           [o.w, fr, o.sill + fr / 2],
           [o.w, fr, o.sill + o.h - fr / 2],
         ].forEach(([bw, bh, y]) =>
-          root.add(place(new THREE.Mesh(new THREE.BoxGeometry(bw, bh, t + 0.02), trim), o.pos, y)),
+          root.add(place(new THREE.Mesh(new THREE.BoxGeometry(bw, bh, t + 0.02), frameM), o.pos, y)),
         );
         [-1, 1].forEach((sd) =>
           root.add(
             place(
-              new THREE.Mesh(new THREE.BoxGeometry(fr, o.h, t + 0.02), trim),
+              new THREE.Mesh(new THREE.BoxGeometry(fr, o.h, t + 0.02), frameM),
               o.pos + sd * (o.w / 2 - fr / 2),
               o.sill + o.h / 2,
             ),
           ),
         );
-        root.add(place(new THREE.Mesh(new THREE.BoxGeometry(fr * 0.6, o.h, 0.02), trim), o.pos, o.sill + o.h / 2));
+        root.add(place(new THREE.Mesh(new THREE.BoxGeometry(fr * 0.6, o.h, 0.03), frameM), o.pos, o.sill + o.h / 2));
+        if (o.h > 0.9)
+          root.add(
+            place(new THREE.Mesh(new THREE.BoxGeometry(o.w, fr * 0.5, 0.03), frameM), o.pos, o.sill + o.h * 0.62),
+          );
+        // projecting sill and a slim lintel make the opening read as a real window from outside
+        const sl = place(new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.14, 0.05, t + 0.12), trim), o.pos, o.sill - 0.02);
+        sl.castShadow = true;
+        root.add(sl);
+        root.add(
+          place(new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.1, 0.07, t + 0.05), trim), o.pos, o.sill + o.h + 0.03),
+        );
       } else {
         [-1, 1].forEach((sd) =>
           root.add(
@@ -211,6 +239,19 @@ function buildWorld(plan) {
         const pivot = new THREE.Group();
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.06, o.h - 0.06, 0.04), wood);
         leaf.position.set((o.w - 0.06) / 2, (o.h - 0.06) / 2, 0);
+        [-1, 1].forEach((fz) =>
+          [0.27, 0.73].forEach((fy) => {
+            const pn = new THREE.Mesh(
+              new THREE.BoxGeometry((o.w - 0.06) * 0.68, (o.h - 0.06) * 0.34, 0.012),
+              new THREE.MeshStandardMaterial({ color: "#8f6a46", roughness: 0.6 }),
+            );
+            pn.position.set(0, (fy - 0.5) * (o.h - 0.06), fz * 0.024);
+            leaf.add(pn);
+          }),
+        );
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), frameM);
+        knob.position.set((o.w - 0.06) * 0.42, 0, 0.05);
+        leaf.add(knob);
         leaf.castShadow = true;
         pivot.add(leaf);
         place(pivot, o.pos - o.w / 2 + 0.03, 0.01);
@@ -342,7 +383,13 @@ function buildWorld(plan) {
       lights.push(lp);
     }
   });
-  return { root, ceil, segs: wallSegs, boxes, lights };
+  try {
+    const site = buildSite(plan);
+    if (site) root.add(site);
+  } catch (e) {
+    console.warn("site", e);
+  }
+  return { root, ceil, shell: buildShell(plan), segs: wallSegs, boxes, lights };
 }
 
 function dispose(obj) {
@@ -422,16 +469,45 @@ function setLocal(p, b, lx, lz, c, s) {
 }
 
 const LOOKS = {
-  day: { hemi: [1.7, "#ffffff", "#cfc8ba"], sun: [2.3, "#fff6e8"], bg: "#e6edf2", ground: "#c4c9a6", lamps: 0 },
-  evening: { hemi: [0.75, "#ffcf9e", "#6d5444"], sun: [1.0, "#ff9d5c"], bg: "#e9b88f", ground: "#a89684", lamps: 3 },
-  night: { hemi: [0.2, "#7c92c4", "#1f2430"], sun: [0.1, "#8ea3d6"], bg: "#141a2b", ground: "#1c2132", lamps: 4 },
+  day: {
+    hemi: [1.7, "#ffffff", "#cfc8ba"],
+    sun: [2.3, "#fff6e8"],
+    bg: "#dbe9f5",
+    sky: "#5d9ad6",
+    ground: "#c4c9a6",
+    grass: "#a3b088",
+    lamps: 0,
+  },
+  evening: {
+    hemi: [0.75, "#ffcf9e", "#6d5444"],
+    sun: [1.0, "#ff9d5c"],
+    bg: "#f0b98a",
+    sky: "#59588f",
+    ground: "#a89684",
+    grass: "#a8946e",
+    lamps: 3,
+  },
+  night: {
+    hemi: [0.2, "#7c92c4", "#1f2430"],
+    sun: [0.1, "#8ea3d6"],
+    bg: "#141a2b",
+    sky: "#03050d",
+    ground: "#1c2132",
+    grass: "#27345a",
+    lamps: 4,
+  },
 };
 
-const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", onPlayer, onFail, emptyHint = "" }, ref) {
+const Viewer3D = forwardRef(function Viewer3D(
+  { plan, mode, lighting = "day", onPlayer, onFail, emptyHint = "", shell = true },
+  ref,
+) {
   const host = useRef(null);
   const S = useRef({}); // three objects and live state
   const planRef = useRef(plan);
   planRef.current = plan;
+  const shellRef = useRef(shell);
+  shellRef.current = shell;
 
   useImperativeHandle(ref, () => ({
     capture() {
@@ -442,6 +518,26 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     },
     resetView() {
       fitCamera(S.current.mode === "top");
+    },
+    // straight-on views of the house: "front" looks from the street side, "side" from the right
+    elevation(which) {
+      const s = S.current;
+      if (!s.camera || s.mode === "walk") return;
+      const b = bounds(planRef.current);
+      const cx = (b.minX + b.maxX) / 2,
+        cz = (b.minY + b.maxY) / 2,
+        sx = Math.max(b.maxX - b.minX, 3),
+        sz = Math.max(b.maxY - b.minY, 3);
+      const th = Math.tan((s.camera.fov * Math.PI) / 360),
+        aspect = s.camera.aspect || 1;
+      const wide = which === "front" ? sx : sz;
+      const d = Math.max(wide / (2 * th * Math.min(aspect, 1.8)), 5 / th) * 1.05 + 3;
+      const p1 =
+        which === "front"
+          ? new THREE.Vector3(cx, 2.6 + d * 0.1, cz + sz / 2 + d)
+          : new THREE.Vector3(cx + sx / 2 + d, 2.6 + d * 0.1, cz);
+      const t1 = new THREE.Vector3(cx, 2.2, cz);
+      s.tween = { t: 0, dur: 0.8, p0: s.camera.position.clone(), p1, t0: s.controls.target.clone(), t1 };
     },
     teleport(x, y, yaw) {
       const s = S.current;
@@ -484,7 +580,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
       // fit the plan's footprint (as seen from a 3/4 angle) in the frame
       const fitW = Math.max(sx, sz) * 1.15,
         d = Math.max(fitW / (2 * th * Math.min(aspect, 1.6)), Math.hypot(sx, sz) / 2 / th) * 1.1 + 2;
-      const dir = new THREE.Vector3(0.62, 0.78, 0.8).normalize();
+      const dir = new THREE.Vector3(0.62, s.world?.shell ? 0.46 : 0.78, 0.8).normalize();
       s.camera.position.set(cx + dir.x * d, dir.y * d, cz + dir.z * d);
     }
     s.camera.near = 0.05;
@@ -523,6 +619,24 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     renderer.domElement.style.touchAction = "none";
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#efebe3");
+    scene.fog = new THREE.Fog("#efebe3", 90, 260);
+    // sky dome: horizon colour at the bottom blending to the sky colour overhead
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(250, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+        uniforms: { top: { value: new THREE.Color("#5d9ad6") }, bottom: { value: new THREE.Color("#dbe9f5") } },
+        vertexShader:
+          "varying float vH; void main(){ vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+        fragmentShader:
+          "uniform vec3 top; uniform vec3 bottom; varying float vH; void main(){ gl_FragColor = vec4(mix(bottom, top, smoothstep(0.0, 0.55, vH)), 1.0); #include <colorspace_fragment>\n }",
+      }),
+    );
+    dome.renderOrder = -1;
+    scene.add(dome);
     // soft studio reflections on floors, glass and furniture
     try {
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -555,6 +669,9 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     ground.position.y = -0.01;
     ground.receiveShadow = true;
     scene.add(ground);
+    const gt = floorTexture("grass").clone();
+    gt.repeat.set(180, 180);
+    gt.needsUpdate = true;
     const s = S.current;
     s.hemi = scene.children.find((o) => o.isHemisphereLight);
     Object.assign(s, {
@@ -564,6 +681,8 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
       controls,
       sun,
       ground,
+      dome,
+      groundTex: gt,
       keys: new Set(),
       pad: new Set(),
       player: { x: 0, y: 0, yaw: 0, pitch: 0 },
@@ -645,6 +764,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     renderer.setAnimationLoop((now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      s.dome.position.copy(camera.position);
       // smooth change between day, evening and night
       const lk = s.lookT;
       if (lk) {
@@ -655,7 +775,10 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
         sun.intensity += (lk.sun[0] - sun.intensity) * k;
         sun.color.lerp(s.tmpC.set(lk.sun[1]), k);
         scene.background.lerp(s.tmpC.set(lk.bg), k);
-        ground.material.color.lerp(s.tmpC.set(lk.ground), k);
+        scene.fog.color.copy(scene.background);
+        s.dome.material.uniforms.bottom.value.copy(scene.background);
+        s.dome.material.uniforms.top.value.lerp(s.tmpC.set(lk.sky), k);
+        ground.material.color.lerp(s.tmpC.set(s.grass ? lk.grass : lk.ground), k);
         s.lampI += (lk.lamps - s.lampI) * k;
         s.world?.lights.forEach((l) => {
           l.intensity = s.lampI;
@@ -672,6 +795,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
         const e = 1 - Math.pow(1 - s.rise.t, 3);
         s.world.root.scale.y = Math.max(0.001, e);
         s.world.ceil.scale.y = Math.max(0.001, e);
+        if (s.world.shell) s.world.shell.scale.y = Math.max(0.001, e);
         if (s.rise.t >= 1) s.rise = null;
       }
       if (s.mode === "walk") {
@@ -726,7 +850,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       if (s.world) {
-        scene.remove(s.world.root, s.world.ceil);
+        scene.remove(s.world.root, s.world.ceil, ...(s.world.shell ? [s.world.shell] : []));
         dispose(s.world.root);
         dispose(s.world.ceil);
       }
@@ -756,12 +880,27 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     const first = !s.world;
     if (s.world) {
       s.scene.remove(s.world.root, s.world.ceil);
+      if (s.world.shell) {
+        s.scene.remove(s.world.shell);
+        dispose(s.world.shell);
+      }
       dispose(s.world.root);
       dispose(s.world.ceil);
     }
     s.world = buildWorld(plan);
+    // a lawn around houses that have a garden or an exterior; a plain floor for flats
+    const grass = plan.rooms.some((r) => isOutdoor(r.type)) || !!s.world.shell;
+    if (s.grass !== grass) {
+      s.grass = grass;
+      s.ground.material.map = grass ? s.groundTex : null;
+      s.ground.material.needsUpdate = true;
+    }
     s.world.ceil.visible = s.mode === "walk";
     s.scene.add(s.world.root, s.world.ceil);
+    if (s.world.shell) {
+      s.world.shell.visible = shellRef.current && s.mode !== "top";
+      s.scene.add(s.world.shell);
+    }
     applyLighting();
     const b = bounds(plan),
       has = Object.keys(plan.nodes).length > 0;
@@ -781,6 +920,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     if (first && has) {
       s.world.root.scale.y = 0.001;
       s.world.ceil.scale.y = 0.001;
+      if (s.world.shell) s.world.shell.scale.y = 0.001;
       s.rise = { t: 0 };
     }
     if (first) {
@@ -792,6 +932,11 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
   }, [plan]);
 
   useEffect(applyLighting, [lighting]);
+  // show or hide the upper floors and roof
+  useEffect(() => {
+    const s = S.current;
+    if (s.world?.shell) s.world.shell.visible = shell && s.mode !== "top";
+  }, [shell]);
 
   // switch camera mode
   useEffect(() => {
@@ -801,6 +946,7 @@ const Viewer3D = forwardRef(function Viewer3D({ plan, mode, lighting = "day", on
     s.keys.clear();
     s.pad.clear();
     if (s.world) s.world.ceil.visible = mode === "walk";
+    if (s.world?.shell) s.world.shell.visible = shellRef.current && mode !== "top";
     s.controls.enabled = mode !== "walk";
     if (mode === "walk") {
       s.fovT = 72;

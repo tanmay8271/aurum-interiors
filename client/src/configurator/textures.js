@@ -115,7 +115,7 @@ export function floorTexture(type) {
       ctx.fill();
     }
   } else if (type === "grass") {
-    ctx.fillStyle = "#6f9a4e";
+    ctx.fillStyle = "#7a9560";
     ctx.fillRect(0, 0, S, S);
     for (let i = 0; i < 5200; i++) {
       const g = 90 + r() * 90;
@@ -357,3 +357,121 @@ export const paperThumb = (type, base, size = 72) => {
   c.getContext("2d").drawImage(src, 0, 0, size, size);
   return c.toDataURL("image/jpeg", 0.8);
 };
+
+// ---- exterior textures: roof tiles and facade cladding. UVs are in tiles (see exterior.js). ----
+const extCache = new Map();
+export const FACADE_TILE_M = 1.2;
+function extTexture(key, draw, S = 256) {
+  if (extCache.has(key)) return extCache.get(key);
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  draw(c.getContext("2d"), S, rng(key.length * 331 + key.charCodeAt(0)));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  extCache.set(key, t);
+  return t;
+}
+export function roofTexture(base) {
+  return extTexture("roof" + base, (ctx, S, r) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, S, S);
+    const rows = 10,
+      rh = S / rows,
+      cw = S / 8;
+    for (let y = 0; y < rows; y++)
+      for (let x = -1; x < 9; x++) {
+        const k = (r() - 0.5) * 26,
+          ox = (y % 2) * (cw / 2);
+        ctx.fillStyle = `rgba(${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${Math.abs(k) / 255})`;
+        ctx.fillRect(x * cw + ox, y * rh, cw, rh);
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.strokeRect(x * cw + ox, y * rh, cw, rh);
+      }
+    const g = ctx.createLinearGradient(0, 0, 0, S);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,0.10)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+  });
+}
+export function facadeTexture(kind) {
+  return extTexture("facade" + kind, (ctx, S, r) => {
+    if (kind === "brick") {
+      ctx.fillStyle = "#cdbfae";
+      ctx.fillRect(0, 0, S, S);
+      const rows = 16,
+        rh = S / rows,
+        bw = S / 4;
+      for (let y = 0; y < rows; y++)
+        for (let x = -1; x < 5; x++) {
+          const k = (r() - 0.5) * 36;
+          ctx.fillStyle = `rgb(${150 + k},${84 + k * 0.6},${62 + k * 0.5})`;
+          ctx.fillRect(x * bw + (y % 2) * (bw / 2) + 2, y * rh + 2, bw - 4, rh - 4);
+        }
+    } else if (kind === "stone") {
+      // coursed ashlar: long blocks in staggered rows with thin mortar joints
+      ctx.fillStyle = "#8a857c";
+      ctx.fillRect(0, 0, S, S);
+      const rows = 8,
+        rh = S / rows;
+      for (let y = 0; y < rows; y++) {
+        let x = -(r() * 60);
+        while (x < S) {
+          const w = 60 + r() * 70,
+            k = 150 + r() * 36;
+          ctx.fillStyle = `rgb(${k},${k * 0.97},${k * 0.9})`;
+          ctx.fillRect(x + 2, y * rh + 2, w - 4, rh - 4);
+          ctx.fillStyle = "rgba(0,0,0,0.06)";
+          ctx.fillRect(x + 2, y * rh + rh * 0.6, w - 4, rh * 0.4 - 2);
+          x += w;
+        }
+      }
+    } else {
+      // timber cladding: vertical boards
+      const n = 10,
+        bw = S / n;
+      for (let i = 0; i < n; i++) {
+        const k = (r() - 0.5) * 30;
+        ctx.fillStyle = `rgb(${138 + k},${88 + k * 0.7},${56 + k * 0.5})`;
+        ctx.fillRect(i * bw, 0, bw, S);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fillRect(i * bw, 0, 2, S);
+        for (let j = 0; j < 14; j++) {
+          ctx.fillStyle = `rgba(0,0,0,${0.04 + r() * 0.06})`;
+          ctx.fillRect(i * bw + r() * bw, r() * S, 1, 20 + r() * 60);
+        }
+      }
+    }
+  });
+}
+
+// Neutral grain used to give furniture a wood or fabric surface (multiplied by the item's colour).
+export function grainTexture(kind) {
+  return extTexture("grain" + kind, (ctx, S, r) => {
+    ctx.fillStyle = "#f2f2f2";
+    ctx.fillRect(0, 0, S, S);
+    if (kind === "wood") {
+      for (let i = 0; i < 260; i++) {
+        const k = 150 + r() * 90;
+        ctx.strokeStyle = `rgba(${k - 60},${k - 70},${k - 85},${0.12 + r() * 0.2})`;
+        ctx.lineWidth = 0.6 + r() * 1.6;
+        const y = r() * S;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(S * 0.3, y + (r() - 0.5) * 10, S * 0.6, y + (r() - 0.5) * 10, S, y + (r() - 0.5) * 6);
+        ctx.stroke();
+      }
+    } else {
+      for (let y = 0; y < S; y += 3) {
+        ctx.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.05})`;
+        ctx.fillRect(0, y, S, 1);
+      }
+      for (let x = 0; x < S; x += 3) {
+        ctx.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.05})`;
+        ctx.fillRect(x, 0, 1, S);
+      }
+    }
+  });
+}

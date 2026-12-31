@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Editor2D from "../configurator/Editor2D.jsx";
 import Viewer3D from "../configurator/Viewer3D.jsx";
-import { autoTrace } from "../configurator/autotrace.js";
+import { autoTrace, autoTraceScaled } from "../configurator/autotrace.js";
+import { readPlanLabels } from "../configurator/ocr.js";
 import { setHandoff } from "../configurator/handoff.js";
 import { CATALOG, TINT_SWATCHES } from "../configurator/catalog.js";
 import { packages } from "../data/packages.js";
 import {
+  guessType,
+  pointInPoly,
   FLOORS,
   WALLPAPERS,
   CEILINGS,
@@ -20,6 +23,7 @@ import {
   cleanNodes,
   removeWall,
   removeRoom,
+  closeGaps,
   detectRooms,
   addNode,
   addWall,
@@ -38,6 +42,7 @@ import {
   mk,
   fmt,
   fmtArea,
+  resolveExterior,
 } from "../configurator/plan.js";
 import { usePageTitle } from "../components/PageHead.jsx";
 import { packPlan, unpackPlan } from "../configurator/share.js";
@@ -162,6 +167,8 @@ export default function Configurator() {
   const [player, setPlayer] = useState(null);
   const [cal, setCal] = useState(null);
   const [calTxt, setCalTxt] = useState("");
+  const [widthTxt, setWidthTxt] = useState("");
+  const [shell, setShell] = useState(true);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [noGL, setNoGL] = useState(false);
@@ -462,11 +469,22 @@ export default function Configurator() {
         live(emptyPlan());
       }
       setSel(null);
-      setTool("calibrate");
       setLayout((l) => (l === "3d" ? "split" : l));
       setTimeout(() => ed.current?.fit(), 50);
-      setNote(
-        "Image added. Step 1: click two points on it whose real distance you know (for example the ends of a dimension line).",
+      // build the model straight away; the person only corrects the size afterwards
+      traceWith(
+        {
+          src,
+          wpx: c.width,
+          hpx: c.height,
+          mpp: 12 / c.width,
+          x: 0,
+          y: 0,
+          opacity: 0.65,
+          visible: true,
+          calibrated: false,
+        },
+        true,
       );
     };
     img.onerror = () => {
@@ -503,16 +521,106 @@ export default function Configurator() {
     setTimeout(() => ed.current?.fit(), 30);
     setNote("Scale set. Step 2: press Auto-detect walls, or trace the walls yourself with the Wall tool.");
   }
-  async function runTrace() {
-    if (!under) return;
+  const runTrace = () => traceWith(under, false);
+  // The traced size is a guess; this stretches the whole plan (and the picture behind it) so the house is the real width.
+  function rescalePlan(k) {
+    edit((p) => {
+      Object.values(p.nodes).forEach((n) => {
+        n.x = Math.round(n.x * k * 1000) / 1000;
+        n.y = Math.round(n.y * k * 1000) / 1000;
+      });
+      p.openings.forEach((o) => {
+        o.pos *= k;
+      });
+      p.items.forEach((i) => {
+        i.x *= k;
+        i.y *= k;
+      });
+    });
+    setUnder((u) => (u ? { ...u, mpp: u.mpp * k, x: u.x * k, y: u.y * k, calibrated: true, estimated: false } : u));
+  }
+  function applyWidth() {
+    const nodes = Object.values(planRef.current.nodes);
+    if (!nodes.length) return;
+    const cur = Math.max(...nodes.map((n) => n.x)) - Math.min(...nodes.map((n) => n.x));
+    const real = parseFloat(widthTxt) / UNITS[unit].factor;
+    if (!(cur > 0.5) || !(real > 2 && real < 200)) {
+      setNote(`Enter the real width of the house as a number, for example ${unit === "ft" ? "40" : "12"}.`);
+      return;
+    }
+    rescalePlan(real / cur);
+    setWidthTxt("");
+    setTimeout(() => {
+      ed.current?.fit();
+      v3.current?.resetView();
+    }, 80);
+    setNote("Size updated. Walls, doors and windows now match the real width.");
+  }
+  // Uses the sizes and names printed on the plan: sets the real scale and labels the rooms.
+  async function readMeasurements(u, imgEl) {
+    setNote("Reading the measurements and room names printed on your plan... this takes a few seconds.");
+    try {
+      const wallPx = u.wallT && u.mpp ? u.wallT / u.mpp : 0;
+      const { labels, mpp: realMpp, votes } = await readPlanLabels(imgEl, wallPx);
+      if (!labels.length) {
+        setNote(
+          "No printed room sizes were found, so the size is still a guess. Type the real width of the house to fix it.",
+        );
+        return;
+      }
+      const p0 = planRef.current;
+      const rows = [];
+      p0.rooms.forEach((r) => {
+        const poly = roomPoly(p0, r);
+        const lab = labels.find((l) => pointInPoly({ x: u.x + l.cx * u.mpp, y: u.y + l.cy * u.mpp }, poly));
+        if (!lab) return;
+        rows.push({ id: r.id, name: lab.name });
+      });
+      let msg = `Read ${labels.length} room size${labels.length === 1 ? "" : "s"} from the plan.`;
+      if (realMpp && votes) {
+        // the plan was traced at u.mpp metres per pixel; the printed sizes say it is really realMpp
+        const k = realMpp / u.mpp;
+        if (k > 0.2 && k < 5) rescalePlan(k);
+        msg += ` Scale set from ${votes} measured room${votes === 1 ? "" : "s"}.`;
+      } else msg += " They could not be matched to the drawing, so the size is still a guess.";
+      const named = rows.filter((r) => r.name);
+      if (named.length) {
+        edit((p) => {
+          named.forEach((r) => {
+            const room = p.rooms.find((x) => x.id === r.id);
+            if (!room) return;
+            const nm = r.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+            room.name = nm.slice(0, 30);
+            room.type = guessType(nm);
+            const t = ROOM_TYPES[room.type];
+            if (t && room.type !== "other") room.floor = t.floor;
+          });
+        });
+        msg += ` Named ${named.length} room${named.length === 1 ? "" : "s"}.`;
+      }
+      setTimeout(() => {
+        ed.current?.fit();
+        v3.current?.resetView();
+      }, 100);
+      setNote(msg + " Check the result and adjust anything that is off.");
+    } catch (err) {
+      console.error("ocr failed", err);
+      setNote("Could not read the printed sizes. Type the real width of the house to set the size.");
+    }
+  }
+  // Finds walls, doors and windows in the picture and builds the plan. With auto = true the scale is guessed too.
+  async function traceWith(u, auto) {
+    if (!u) return;
     setBusy(true);
-    setNote("Looking for walls...");
+    setNote(auto ? "Reading your floor plan and building the model..." : "Looking for walls...");
     await new Promise((r) => setTimeout(r, 30));
     try {
       const img = new Image();
-      img.src = under.src;
+      img.src = u.src;
       await img.decode();
-      const { walls, openings } = autoTrace(img, under.mpp);
+      const res = auto ? autoTraceScaled(img, u.mpp) : autoTrace(img, u.mpp);
+      const { walls, openings } = res;
+      const under = { ...u, mpp: res.mpp ?? u.mpp };
       if (!walls.length) {
         setNote(
           "No clear walls found. This works best on clean plans with solid dark walls. You can still trace over the image with the Wall tool.",
@@ -530,14 +638,25 @@ export default function Configurator() {
           if (ww) ww.t = Math.max(0.09, Math.min(0.25, Math.round(w.t * 100) / 100));
         });
         normalize(p);
+        closeGaps(p, 1.5);
         rooms = detectRooms(p);
         openings.forEach((o) => openAt(p, under.x + o.x, under.y + o.y, o.kind, o.w));
       });
-      setUnder((u) => ({ ...u, opacity: 0.35 }));
+      setUnder((cur) => ({ ...(cur || under), mpp: under.mpp, opacity: 0.35, calibrated: !auto, estimated: !!auto }));
+      setLayout((l) => (l === "plan" ? "split" : l));
+      setTool("select");
       setNote(
-        `Found ${rooms} room${rooms === 1 ? "" : "s"}, ${openings.filter((o) => o.kind === "door").length} doors and ${openings.filter((o) => o.kind === "window").length} windows. Check them against the image, then fix anything that is off. Add doors and windows with the toolbar.`,
+        `Found ${rooms} room${rooms === 1 ? "" : "s"}, ${openings.filter((o) => o.kind === "door").length} doors and ${openings.filter((o) => o.kind === "window").length} windows.` +
+          (auto
+            ? " The size is a guess from the wall thickness: type the real width of the house under Floor plan image to correct it. "
+            : " ") +
+          "Check the result against the image and fix anything that is off.",
       );
-      setTimeout(() => v3.current?.resetView(), 50);
+      setTimeout(() => {
+        ed.current?.fit();
+        v3.current?.resetView();
+      }, 120);
+      if (auto) readMeasurements({ ...under, wallT: res.wallT }, img);
     } catch {
       setNote("Could not read that image. Try a PNG or JPG.");
     }
@@ -1406,6 +1525,30 @@ export default function Configurator() {
                   </label>
                   {under && (
                     <>
+                      {(under.estimated || under.calibrated) && plan.walls.length > 0 && (
+                        <div className="calbox">
+                          <p>
+                            {under.estimated
+                              ? "Size is a guess. Type the real width of the house (left to right) to correct it:"
+                              : "Need to change the size? Type the real width of the house:"}
+                          </p>
+                          <div className="row">
+                            <input
+                              type="number"
+                              min="2"
+                              step="0.1"
+                              value={widthTxt}
+                              onChange={(e) => setWidthTxt(e.target.value)}
+                              onKeyDown={(e) => e.key === "Enter" && applyWidth()}
+                              aria-label={`Real width of the house in ${UNITS[unit].label}`}
+                            />
+                            <span>{UNITS[unit].label}</span>
+                            <button type="button" onClick={applyWidth}>
+                              Apply
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       <ol className="steps">
                         <li className={under.calibrated ? "done" : "now"}>
                           Set the scale (click two points, enter the real distance)
@@ -1590,6 +1733,21 @@ export default function Configurator() {
               <button type="button" onClick={() => v3.current?.resetView()} hidden={mode === "walk"}>
                 Reset view
               </button>
+              {["front", "side"].map((k) => (
+                <button key={k} type="button" hidden={mode !== "orbit"} onClick={() => v3.current?.elevation(k)}>
+                  {k === "front" ? "Front" : "Side"}
+                </button>
+              ))}
+              {(resolveExterior(plan).storeys > 1 || resolveExterior(plan).roof !== "none") && (
+                <button
+                  type="button"
+                  onClick={() => setShell((v) => !v)}
+                  aria-pressed={shell}
+                  title="Hide the roof and upper floors to look inside"
+                >
+                  Roof &amp; upper floor
+                </button>
+              )}
               <button type="button" onClick={snap3d}>
                 Picture
               </button>
@@ -1608,6 +1766,7 @@ export default function Configurator() {
               lighting={lighting}
               onPlayer={setPlayer}
               onFail={() => setNoGL(true)}
+              shell={shell}
               emptyHint={
                 plan.walls.length === 0
                   ? under
