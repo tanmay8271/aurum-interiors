@@ -1,7 +1,20 @@
 import { useState } from "react";
 import { CATALOG, GROUPS, ROOM_TYPES } from "./catalog.js";
 
-export default function FurniturePanel({ plan, studio, addItem, addNote, furnish }) {
+export default function FurniturePanel({ plan, studio, addItem, addNote, furnish, askEdit }) {
+  const [msg, setMsg] = useState("");
+  const [log, setLog] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const send = async (e) => {
+    e?.preventDefault();
+    const text = msg.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    setMsg("");
+    const r = await askEdit(text);
+    setLog((l) => [...l.slice(-3), { text, ...r }]);
+    setBusy(false);
+  };
   const [q, setQ] = useState("");
   const [roomId, setRoomId] = useState("");
   const [replace, setReplace] = useState(false);
@@ -12,6 +25,34 @@ export default function FurniturePanel({ plan, studio, addItem, addNote, furnish
 
   return (
     <>
+      <details className="card" open>
+        <summary>Ask for a change</summary>
+        <form className="fields chatedit" onSubmit={send}>
+          <input
+            type="text"
+            value={msg}
+            maxLength={300}
+            onChange={(e) => setMsg(e.target.value)}
+            placeholder="Add a TV unit in the hall"
+            aria-label="Describe a change"
+          />
+          <button type="submit" className="primary" disabled={busy || !msg.trim()}>
+            {busy ? "Working..." : "Apply"}
+          </button>
+          {log.map((m, i) => (
+            <p key={i} className={m.ok ? "chatok" : "muted"}>
+              <b>{m.text}</b>
+              <br />
+              {m.lines.join(" ")}
+            </p>
+          ))}
+          <p className="muted">
+            Try: add a sofa and a TV unit in the living room, make the bedroom wardrobe white, change the hall floor to
+            marble, remove the armchair. Use Undo if it is not what you wanted.
+          </p>
+        </form>
+      </details>
+
       <details className="card" open>
         <summary>Furnish a room for me</summary>
         <div className="fields">

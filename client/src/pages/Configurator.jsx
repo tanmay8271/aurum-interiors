@@ -54,6 +54,7 @@ import ReviewPanel from "../configurator/ReviewPanel.jsx";
 import PrintSheet from "../configurator/PrintSheet.jsx";
 import Elevation from "../configurator/Elevation.jsx";
 import { applyLook, furnishRoom } from "../configurator/studio.js";
+import { applyCommands, catalogForServer, parseLocal } from "../configurator/chatEdit.js";
 import { toCsv } from "../configurator/boq.js";
 import { ROOM_TYPES } from "../configurator/catalog.js";
 import "../styles/configurator.css";
@@ -363,6 +364,36 @@ export default function Configurator() {
     setNote(
       added ? `Placed ${added} items. Move or delete anything you do not want.` : "Nothing to place in this room.",
     );
+  };
+  // "Ask for a change": plain sentences are understood here; vaguer ones go to the server's model when it is on.
+  const askEdit = async (text) => {
+    const p0 = planRef.current;
+    let cmds = parseLocal(text, p0, sel?.kind === "room" ? sel.id : null);
+    let say = "";
+    if (!cmds) {
+      try {
+        const h = await api.health();
+        if (h?.planAi === "on") {
+          const cat = catalogForServer();
+          const r = await api.planEdit({ message: text, rooms: p0.rooms.map((x) => x.name), ...cat });
+          cmds = r.commands;
+          say = r.say || "";
+        }
+      } catch {
+        /* the model is optional */
+      }
+    }
+    if (!cmds || !cmds.length)
+      return {
+        ok: false,
+        lines: [say || "I could not follow that. Try: add a TV unit in the hall, or make the bedroom wardrobe white."],
+      };
+    const res = applyCommands(p0, cmds);
+    if (res.changed) {
+      push(p0);
+      live(res.plan);
+    }
+    return { ok: res.changed, lines: [...res.done, ...res.skipped] };
   };
   const doLook = (look) => {
     edit((p) => applyLook(p, look));
@@ -1664,7 +1695,14 @@ export default function Configurator() {
             </>
           )}
           {tab === "furnish" && (
-            <FurniturePanel plan={plan} studio={studio} addItem={addItem} addNote={addNote} furnish={furnish} />
+            <FurniturePanel
+              plan={plan}
+              studio={studio}
+              addItem={addItem}
+              addNote={addNote}
+              furnish={furnish}
+              askEdit={askEdit}
+            />
           )}
           {tab === "style" && <StylePanel plan={plan} edit={edit} applyLook={doLook} />}
           {tab === "review" && (

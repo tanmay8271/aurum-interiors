@@ -46,6 +46,7 @@ async function readPlanPicture(img) {
 
 export const api = {
   readPlan: readPlanPicture,
+  planEdit: (body) => request("/api/plan/edit", { method: "POST", body: JSON.stringify(body) }),
   // Free hosting sleeps when idle; this quietly wakes it up when the site loads.
   wake: () => fetch(BASE + "/api/health").catch(() => {}),
   // resolves to the health JSON, or null when the server cannot be reached

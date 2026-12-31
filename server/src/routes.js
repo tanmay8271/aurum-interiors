@@ -1,7 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
 import { aiEnabled, enhanceEnquiry, summariseProject } from "./ai.js";
-import { planAiEnabled, readPlanImage } from "./planai.js";
+import { editCommands, planAiEnabled, readPlanImage } from "./planai.js";
 import { chatReply } from "./chat.js";
 import { readContent } from "./content.js";
 import { handler, limiter } from "./http.js";
@@ -112,6 +112,29 @@ router.post(
       res.json(await readPlanImage(b, mime));
     } catch (err) {
       console.error("Plan reading failed:", err.message);
+      res.status(502).json({ status: "failed" });
+    }
+  }),
+);
+
+router.post(
+  "/plan/edit",
+  limiter(30, 60),
+  handler(async (req, res) => {
+    if (!planAiEnabled) return res.status(503).json({ status: "off" });
+    const b = req.body || {};
+    const strs = (a, n, m) => (Array.isArray(a) ? a.slice(0, n).map((x) => String(x).slice(0, m)) : []);
+    const message = String(b.message || "").slice(0, 400);
+    if (!message.trim()) return res.status(400).json({ status: "invalid" });
+    const ctx = {
+      rooms: strs(b.rooms, 30, 60),
+      items: strs(b.items, 80, 60),
+      floors: strs(b.floors, 40, 30),
+    };
+    try {
+      res.json(await editCommands(message, ctx));
+    } catch (err) {
+      console.error("Plan edit failed:", err.message);
       res.status(502).json({ status: "failed" });
     }
   }),
