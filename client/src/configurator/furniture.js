@@ -69,6 +69,23 @@ export function buildItem(it, wallH = 2.7) {
     case "sofa":
     case "outdoorSofa":
     case "armchair": {
+      if (it.type === "sofa" && it.variant === "lshape") {
+        // long body along the back wall plus a chaise at the right-hand end
+        const bd = 0.9,
+          chw = 0.95,
+          chl = d - bd,
+          cz = -d / 2 + bd / 2;
+        box(w, 0.35, bd, dark, 0, 0.175, cz);
+        box(chw, 0.35, chl, dark, w / 2 - chw / 2, 0.175, -d / 2 + bd + chl / 2);
+        const n = Math.max(2, Math.round((w - chw) / 0.7)),
+          cw = (w - chw - 0.3) / n;
+        for (let i = 0; i < n; i++) box(cw - 0.02, 0.16, bd - 0.3, c, -w / 2 + 0.15 + cw * (i + 0.5), 0.43, cz + 0.1);
+        box(chw - 0.2, 0.16, chl + 0.05, c, w / 2 - chw / 2, 0.43, -d / 2 + bd + chl / 2);
+        box(w, h - 0.35, 0.25, c, 0, 0.35 + (h - 0.35) / 2, -d / 2 + 0.125);
+        box(0.15, 0.55, bd, light, -w / 2 + 0.075, 0.275, cz);
+        box(0.15, 0.5, chl, light, w / 2 - 0.075, 0.25, -d / 2 + bd + chl / 2);
+        break;
+      }
       box(w, 0.35, d, dark, 0, 0.175, 0);
       const n = w > 1.7 ? 3 : w > 1.1 ? 2 : 1,
         cw = (w - 0.3) / n;
@@ -303,9 +320,11 @@ export function buildItem(it, wallH = 2.7) {
         [1, 1],
       ])
         box(0.07, h - 0.05, 0.07, dark, sx * (w / 2 - 0.08), (h - 0.05) / 2, sz * (d / 2 - 0.08));
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const cx = sx * w * 0.22,
+      // chairs along both long sides: 2, 3 or 4 a side for the 4, 6 and 8 seater
+      const perSide = it.variant === "four" ? 2 : it.variant === "eight" ? 4 : 3;
+      for (const sz of [-1, 1])
+        for (let i = 0; i < perSide; i++) {
+          const cx = -w / 2 + (w * (i + 0.5)) / perSide,
             cz = sz * (d / 2 + 0.22);
           box(0.42, 0.04, 0.42, light, cx, 0.45, cz);
           box(0.42, 0.45, 0.04, light, cx, 0.7, cz + sz * 0.19);
@@ -320,6 +339,12 @@ export function buildItem(it, wallH = 2.7) {
       break;
     }
     case "coffeeTable": {
+      if (it.variant === "round") {
+        cyl(Math.min(w, d) / 2, 0.04, c, 0, h - 0.02, 0);
+        cyl(0.06, h - 0.04, dark, 0, (h - 0.04) / 2, 0);
+        cyl(Math.min(w, d) * 0.28, 0.03, dark, 0, 0.015, 0);
+        break;
+      }
       box(w, 0.04, d, c, 0, h - 0.02, 0);
       for (const [sx, sz] of [
         [-1, -1],
@@ -331,12 +356,42 @@ export function buildItem(it, wallH = 2.7) {
       break;
     }
     case "tvUnit": {
+      if (it.variant === "wall") {
+        // full-height TV wall: two tall side units, a low cabinet, and a recess with the TV and a shelf
+        const sw = w * 0.22;
+        box(sw, h, d, c, -w / 2 + sw / 2, h / 2, 0);
+        box(sw, h, d, c, w / 2 - sw / 2, h / 2, 0);
+        box(w - 2 * sw, 0.5, d, c, 0, 0.25, 0);
+        box(w - 2 * sw, h, 0.03, dark, 0, h / 2, -d / 2 + 0.015);
+        box(w - 2 * sw, 0.04, d, c, 0, h - 0.02, 0);
+        box(w * 0.4, 0.55, 0.04, "#111", 0, 1.15, -d / 2 + 0.07);
+        box(w - 2 * sw, 0.03, d * 0.8, c, 0, 1.85, 0);
+        break;
+      }
       box(w, h, d, c, 0, h / 2, 0);
       box(w * 0.82, 0.55, 0.04, "#111", 0, h + 0.34, 0);
       box(0.06, 0.22, 0.1, "#222", 0, h + 0.11, 0);
       break;
     }
     case "wardrobe": {
+      if (it.variant === "sliding") {
+        // flat panels on two tracks, no handles standing out
+        box(w, h, d, dark, 0, h / 2, 0);
+        const n = Math.max(2, Math.round(w / 0.8)),
+          pw = w / n;
+        for (let i = 0; i < n; i++)
+          box(
+            pw + 0.02,
+            h - 0.08,
+            0.02,
+            i % 2 ? light : c,
+            -w / 2 + pw * (i + 0.5),
+            h / 2,
+            d / 2 + 0.01 + (i % 2) * 0.025,
+          );
+        box(w, 0.03, 0.05, "#888", 0, h - 0.03, d / 2 + 0.03);
+        break;
+      }
       box(w, h, d, c, 0, h / 2, 0);
       const n = Math.max(2, Math.round(w / 0.6));
       for (let i = 1; i < n; i++) box(0.012, h - 0.1, 0.012, dark, -w / 2 + (w / n) * i, h / 2, d / 2 + 0.002);
@@ -356,6 +411,16 @@ export function buildItem(it, wallH = 2.7) {
       break;
     }
     case "desk": {
+      if (it.variant === "lshape") {
+        // main top along the back, plus a return down the left-hand side
+        box(w, 0.04, 0.6, c, 0, h - 0.02, -d / 2 + 0.3);
+        box(0.6, 0.04, d - 0.6, c, -w / 2 + 0.3, h - 0.02, 0.3);
+        box(0.04, h - 0.04, 0.55, dark, w / 2 - 0.04, (h - 0.04) / 2, -d / 2 + 0.3);
+        box(0.04, h - 0.04, d - 0.05, dark, -w / 2 + 0.04, (h - 0.04) / 2, 0);
+        box(0.55, 0.32, 0.03, "#111", 0.2, h + 0.2, -d / 2 + 0.2);
+        box(0.1, 0.18, 0.08, "#333", 0.2, h + 0.09, -d / 2 + 0.2);
+        break;
+      }
       box(w, 0.04, d, c, 0, h - 0.02, 0);
       box(0.04, h - 0.04, d - 0.05, dark, -w / 2 + 0.04, (h - 0.04) / 2, 0);
       box(0.04, h - 0.04, d - 0.05, dark, w / 2 - 0.04, (h - 0.04) / 2, 0);
@@ -488,5 +553,6 @@ export function buildItem(it, wallH = 2.7) {
     : (it.z ?? CATALOG[it.type]?.z ?? 0);
   g.position.set(it.x, lift, it.y);
   g.rotation.y = (-it.rot * Math.PI) / 180;
+  g.userData.itemId = it.id;
   return g;
 }

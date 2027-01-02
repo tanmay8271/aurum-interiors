@@ -89,7 +89,21 @@ export default function FurniturePanel({ plan, studio, addItem, addNote, furnish
               >
                 Place a starter set
               </button>
-              <p className="muted">A starting point only. Move, resize or delete anything.</p>
+              <button
+                type="button"
+                className="refresh-layout"
+                disabled={!room || room.type === "other"}
+                onClick={() => furnish(rid, { electrical: false, refresh: true })}
+              >
+                <span className="spin-icon" aria-hidden="true">
+                  &#8635;
+                </span>{" "}
+                Refresh layout
+              </button>
+              <p className="muted">
+                Refresh tries another arrangement of the starter furniture each time. Pieces you added yourself stay
+                where they are, and Undo goes back.
+              </p>
             </>
           )}
         </div>

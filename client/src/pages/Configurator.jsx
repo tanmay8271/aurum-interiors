@@ -6,7 +6,7 @@ import { autoTrace, autoTraceScaled } from "../configurator/autotrace.js";
 import { api } from "../api.js";
 import { readPlanLabels } from "../configurator/ocr.js";
 import { setHandoff } from "../configurator/handoff.js";
-import { CATALOG, TINT_SWATCHES } from "../configurator/catalog.js";
+import { CATALOG, TINT_SWATCHES, VARIANTS, applyVariant, variantOf } from "../configurator/catalog.js";
 import { packages } from "../data/packages.js";
 import {
   guessType,
@@ -358,12 +358,29 @@ export default function Configurator() {
     setTool("select");
     setNote("Note added. Drag the pin where you want it, then type your note below.");
   };
+  // which arrangements each room has already shown, so "Refresh layout" keeps giving new ones
+  const layoutsRef = useRef({});
   const furnish = (roomId, o) => {
-    const { plan: next, added } = furnishRoom(planRef.current, roomId, o);
+    const st = o.refresh ? layoutsRef.current[roomId] || { seed: 1, sigs: [] } : { seed: 1, sigs: [] };
+    if (o.refresh) st.seed += 1;
+    const {
+      plan: next,
+      added,
+      sig,
+      repeat,
+    } = furnishRoom(planRef.current, roomId, { ...o, seed: st.seed, avoid: st.sigs });
+    st.sigs = [...st.sigs, sig].slice(-8);
+    layoutsRef.current[roomId] = st;
     push(planRef.current);
     live(next);
     setNote(
-      added ? `Placed ${added} items. Move or delete anything you do not want.` : "Nothing to place in this room.",
+      !added
+        ? "Nothing to place in this room."
+        : o.refresh && repeat
+          ? "This room only suits one arrangement, so the furniture stays put."
+          : o.refresh
+            ? "Arranged the furniture a different way. Undo brings the last one back."
+            : `Placed ${added} items. Move or delete anything you do not want.`,
     );
   };
   // "Ask for a change": plain sentences are understood here; vaguer ones go to the server's model when it is on.
@@ -1296,6 +1313,25 @@ export default function Configurator() {
                         })
                       }
                     />
+                  </label>
+                )}
+                {VARIANTS[item.type] && (
+                  <label className="num">
+                    <span>Style</span>
+                    <select
+                      value={variantOf(item).id}
+                      onChange={(e) =>
+                        upd("items", item.id, (i) => {
+                          applyVariant(i, e.target.value);
+                        })
+                      }
+                    >
+                      {VARIANTS[item.type].map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                 )}
                 <Num

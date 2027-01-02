@@ -206,6 +206,63 @@ export const CATALOG = {
   },
 };
 
+// Styles of one piece. Choosing one sets the size (and height above the floor, if it has one) and remembers the id
+// on the item as `variant`, which the 3D drawing reads. The entry marked `def` matches the plain catalogue size.
+export const VARIANTS = {
+  sofa: [
+    { id: "three", label: "3-seater", w: 2.1, d: 0.9, def: true },
+    { id: "two", label: "2-seater", w: 1.6, d: 0.9 },
+    { id: "lshape", label: "L-shaped with chaise", w: 2.6, d: 1.6 },
+  ],
+  bed: [
+    { id: "queen", label: "Queen (1.5 m)", w: 1.5, d: 2.0 },
+    { id: "double", label: "Double (1.6 m)", w: 1.6, d: 2.0, def: true },
+    { id: "king", label: "King (1.8 m)", w: 1.8, d: 2.0, h: 1.1 },
+  ],
+  wardrobe: [
+    { id: "two", label: "2-door hinged", w: 1.2, d: 0.6, h: 2.2 },
+    { id: "three", label: "3-door hinged", w: 1.8, d: 0.6, h: 2.2, def: true },
+    { id: "sliding", label: "Sliding door", w: 2.4, d: 0.65, h: 2.4 },
+  ],
+  tvUnit: [
+    { id: "floor", label: "Floor unit", w: 1.8, d: 0.4, h: 0.5, def: true },
+    { id: "floating", label: "Floating wall unit", w: 2.0, d: 0.35, h: 0.4, z: 0.3 },
+    { id: "wall", label: "Full TV wall", w: 2.8, d: 0.4, h: 2.3 },
+  ],
+  diningTable: [
+    { id: "four", label: "4-seater", w: 1.2, d: 0.8, h: 0.75 },
+    { id: "six", label: "6-seater", w: 1.6, d: 0.9, h: 0.75, def: true },
+    { id: "eight", label: "8-seater", w: 2.2, d: 1.0, h: 0.75 },
+  ],
+  desk: [
+    { id: "compact", label: "Compact", w: 1.0, d: 0.55, h: 0.75 },
+    { id: "standard", label: "Standard", w: 1.2, d: 0.6, h: 0.75, def: true },
+    { id: "lshape", label: "L-shaped", w: 1.6, d: 1.4, h: 0.75 },
+  ],
+  coffeeTable: [
+    { id: "rect", label: "Rectangular", w: 1.0, d: 0.6, h: 0.4, def: true },
+    { id: "round", label: "Round", w: 0.85, d: 0.85, h: 0.4 },
+  ],
+};
+
+export const variantsOf = (type) => VARIANTS[type] || null;
+export const variantOf = (item) => {
+  const list = VARIANTS[item.type];
+  return list ? list.find((v) => v.id === item.variant) || list.find((v) => v.def) || list[0] : null;
+};
+// Applies a variant to an item in place (size, height above the floor, and the id itself).
+export function applyVariant(item, id) {
+  const v = VARIANTS[item.type]?.find((x) => x.id === id);
+  if (!v) return false;
+  item.variant = v.id;
+  item.w = v.w;
+  item.d = v.d;
+  item.h = v.h ?? CATALOG[item.type].h;
+  if (v.z !== undefined) item.z = v.z;
+  else delete item.z;
+  return true;
+}
+
 // Pieces that normally stand against a wall: they snap to the nearest wall and turn to face the room.
 export const AGAINST_WALL = new Set([
   "bed",

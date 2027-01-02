@@ -1,4 +1,4 @@
-import { AGAINST_WALL, CATALOG, ROOM_TYPES, isOutdoor } from "./catalog.js";
+import { AGAINST_WALL, CATALOG, ROOM_TYPES, VARIANTS, isOutdoor } from "./catalog.js";
 
 // Best guess of a room type from its name ("Bedroom 2" -> bedroom).
 export function guessType(name = "") {
@@ -874,6 +874,8 @@ export function sanitizePlan(raw, isFloor = false) {
       h: num(i.h, 0.01, 5, c.h),
       color: hex(i.color, c.color),
       ...(i.lock ? { lock: true } : {}),
+      ...(i.auto ? { auto: true } : {}),
+      ...(VARIANTS[i.type]?.some((v) => v.id === i.variant) ? { variant: i.variant } : {}),
       ...(i.z !== undefined ? { z: num(i.z, 0, 5, c.z ?? 0) } : {}),
       ...(i.type === "note" ? { text: plain(i.text, 140) } : {}),
     });
@@ -893,7 +895,7 @@ export function sanitizePlan(raw, isFloor = false) {
 }
 
 // ---- furniture helpers ----
-function corners(it) {
+export function corners(it) {
   const a = (it.rot * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a);

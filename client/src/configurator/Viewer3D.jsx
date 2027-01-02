@@ -552,6 +552,84 @@ const LOOKS = {
   },
 };
 
+// ---- furniture animation: new pieces drop in with a bounce, and pieces that change place glide there ----
+const REDUCED = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const outBack = (t) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
+const inOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// the angle equal to `a` that is nearest to `b`, so a turn takes the short way round
+const nearestTurn = (a, b) => b + ((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+
+function planItemAnims(root, prev, first) {
+  if (first || REDUCED) return [];
+  const list = [];
+  const moved = [];
+  root.children.forEach((g) => {
+    const id = g.userData.itemId;
+    if (!id) return;
+    const was = prev.get(id);
+    if (!was) {
+      list.push({ g, kind: "pop", t: 0, delay: 0, y: g.position.y });
+      return;
+    }
+    const far = Math.hypot(was.x - g.position.x, was.z - g.position.z) > 0.04;
+    const turned = Math.abs(was.r - g.rotation.y) > 0.02;
+    if (far || turned) moved.push({ g, was });
+  });
+  // one piece dragged by hand should follow the pointer; several moving at once is a re-arrangement, so they glide
+  if (moved.length >= 2)
+    moved.forEach(({ g, was }) =>
+      list.push({
+        g,
+        kind: "glide",
+        t: 0,
+        delay: 0,
+        from: { x: was.x, y: was.y, z: was.z, r: nearestTurn(was.r, g.rotation.y) },
+        to: { x: g.position.x, y: g.position.y, z: g.position.z, r: g.rotation.y },
+      }),
+    );
+  list.forEach((a, i) => {
+    a.delay = Math.min(0.9, i * 0.04);
+    if (a.kind === "pop") {
+      a.g.scale.setScalar(0.001);
+      a.g.position.y = a.y + 0.7;
+    } else {
+      a.g.position.set(a.from.x, a.from.y, a.from.z);
+      a.g.rotation.y = a.from.r;
+    }
+  });
+  return list;
+}
+
+function stepItemAnims(list, dt) {
+  return list.filter((a) => {
+    if (a.delay > 0) {
+      a.delay -= dt;
+      return true;
+    }
+    a.t = Math.min(1, a.t + dt / (a.kind === "pop" ? 0.7 : 0.85));
+    if (a.kind === "pop") {
+      a.g.scale.setScalar(Math.max(0.001, outBack(a.t)));
+      a.g.position.y = a.y + 0.7 * (1 - Math.min(1, a.t * 1.6)) ** 2;
+      if (a.t >= 1) {
+        a.g.scale.setScalar(1);
+        a.g.position.y = a.y;
+      }
+    } else {
+      const e = inOutCubic(a.t),
+        hop = Math.sin(Math.PI * a.t) * 0.22;
+      a.g.position.x = a.from.x + (a.to.x - a.from.x) * e;
+      a.g.position.z = a.from.z + (a.to.z - a.from.z) * e;
+      a.g.position.y = a.from.y + (a.to.y - a.from.y) * e + hop;
+      a.g.rotation.y = a.from.r + (a.to.r - a.from.r) * e;
+      if (a.t >= 1) {
+        a.g.position.set(a.to.x, a.to.y, a.to.z);
+        a.g.rotation.y = a.to.r;
+      }
+    }
+    return a.t < 1;
+  });
+}
+
 const Viewer3D = forwardRef(function Viewer3D(
   { plan, mode, lighting = "day", onPlayer, onFail, emptyHint = "", shell = true },
   ref,
@@ -843,6 +921,7 @@ const Viewer3D = forwardRef(function Viewer3D(
         camera.fov += (s.fovT - camera.fov) * Math.min(1, dt * 7);
         camera.updateProjectionMatrix();
       }
+      if (s.itemAnims?.length) s.itemAnims = stepItemAnims(s.itemAnims, dt);
       // rooms rise out of the floor the first time they appear
       if (s.rise && s.world) {
         s.rise.t = Math.min(1, s.rise.t + dt / 1.0);
@@ -932,6 +1011,12 @@ const Viewer3D = forwardRef(function Viewer3D(
     const s = S.current;
     if (!s.scene) return;
     const first = !s.world;
+    // remember where every piece stood, so pieces that were added or moved can animate
+    const prevPose = new Map();
+    s.world?.root.children.forEach((c) => {
+      const id = c.userData.itemId;
+      if (id) prevPose.set(id, { x: c.position.x, y: c.position.y, z: c.position.z, r: c.rotation.y });
+    });
     if (s.world) {
       s.scene.remove(s.world.root, s.world.ceil);
       if (s.world.shell) {
@@ -951,6 +1036,7 @@ const Viewer3D = forwardRef(function Viewer3D(
     }
     s.world.ceil.visible = s.mode === "walk";
     s.scene.add(s.world.root, s.world.ceil);
+    s.itemAnims = planItemAnims(s.world.root, prevPose, first);
     if (s.world.shell) {
       s.world.shell.visible = shellRef.current && s.mode !== "top";
       s.scene.add(s.world.shell);
