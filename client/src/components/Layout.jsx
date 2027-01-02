@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../api.js";
 import { site, nav, allPages } from "../data/site.js";
 import Chatbot from "./Chatbot.jsx";
+import Seo from "./Seo.jsx";
 
 export default function Layout() {
   const [open, setOpen] = useState(false);
@@ -108,6 +109,7 @@ export default function Layout() {
           </p>
         </div>
       </footer>
+      <Seo />
       <Chatbot />
     </>
   );
